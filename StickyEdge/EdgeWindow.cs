@@ -331,6 +331,7 @@ namespace StickyEdge
                     ClearValue(HeightProperty);
                     MaxHeight = Math.Min(AutoNoteMaxHeight, WorkArea.Height);
                 }
+                if (!resized) Apply();
                 HideSoon();
             };
         }
@@ -513,6 +514,7 @@ namespace StickyEdge
                     MovePanel(x, animate: false);
                     RaiseLayoutChanged();
                 }
+                else Apply();
                 HideSoon();
             };
         }
