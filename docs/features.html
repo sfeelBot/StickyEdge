@@ -141,7 +141,7 @@
       <div class="section-head"><h2 id="what">무엇을 할 수 있나요?</h2><p class="kicker">눈에 띄지 않지만 바로 꺼내 쓰는 작업 공간</p></div>
       <div class="intro-grid">
         <article class="card"><h3>항상 위에 있는 메모</h3><p>메모와 위젯은 다른 창보다 앞에 표시됩니다. 작업 표시줄에는 나타나지 않아 화면을 덜 차지합니다.</p></article>
-        <article class="card"><h3>작은 색 띠로 대기</h3><p>각 창은 화면 왼쪽 또는 오른쪽 끝에 12px 색 띠로 남습니다. 자유 위치에 둔 창도 숨으면 가장 가까운 띠로 돌아옵니다.</p></article>
+        <article class="card"><h3>작은 색 띠로 대기</h3><p>각 창은 화면 왼쪽 또는 오른쪽 끝에 12px 색 띠로 남습니다. 자유 위치에 둔 창은 가장 가까운 가장자리로 미끄러져 들어갑니다.</p></article>
       </div>
     </section>
 
@@ -150,7 +150,7 @@
       <div class="flow">
         <ol class="steps">
           <li><div><strong>숨김</strong><span>창은 마지막 위치에서 가장 가까운 왼쪽 또는 오른쪽 가장자리의 12px 띠로 접혀 있습니다.</span></div></li>
-          <li><div><strong>호버</strong><span>띠에 마우스를 올리면 약 420ms 동안 살짝 튕기는 스프링 모션으로 패널이 나옵니다. 마우스를 벗어나면 0.12초 뒤 약 220ms 동안 숨습니다. Windows에서 애니메이션을 끄면 이동·확대 없이 즉시 바뀝니다.</span></div></li>
+          <li><div><strong>호버</strong><span>띠에 마우스를 올리면 왼쪽에서는 오른쪽으로, 오른쪽에서는 왼쪽으로 약 520ms 동안 펼쳐집니다. 마우스를 벗어나면 0.12초 뒤 약 360ms 동안 숨습니다. 자유 배치 창은 약 520ms 동안 가장자리로 이동해 숨고, 띠에 마우스를 올리면 약 620ms 동안 저장 위치로 돌아옵니다. Windows에서 애니메이션을 끄면 즉시 전환합니다.</span></div></li>
           <li><div><strong>고정</strong><span>일반 클릭은 고정하지 않습니다. 핀 버튼을 눌렀을 때만 고정되며, 다시 누르면 자동 숨김으로 돌아갑니다.</span></div></li>
           <li><div><strong>안전한 입력과 자유 배치</strong><span>글을 입력하는 동안에는 패널이 숨지 않습니다. 헤더를 끌어 화면 어디에나 놓고, 가장자리 가까이 놓으면 자동으로 붙습니다.</span></div></li>
         </ol>

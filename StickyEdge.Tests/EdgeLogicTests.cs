@@ -34,6 +34,18 @@ namespace StickyEdge.Tests
             Assert.Equal(EdgeSide.Right, EdgeGeometry.NearestSide(700, wa, 200));
         }
 
+        [Theory]
+        [InlineData(200, 10, -188)]
+        [InlineData(700, 810, 188)]
+        public void HiddenStripTracksNearestEdgeWhileFreePositionIsRetained(double freeLeft, double dockLeft, double offset)
+        {
+            var workArea = new Rect(10, 20, 1000, 700);
+            var side = EdgeGeometry.NearestSide(freeLeft, workArea, 200);
+            Assert.Equal(dockLeft, EdgeGeometry.DockLeft(side, workArea, 200));
+            Assert.Equal(offset, EdgeGeometry.HiddenOffset(side, 200, 12));
+            Assert.Equal(freeLeft, EdgeGeometry.ClampX(freeLeft, workArea, 200));
+        }
+
         [Fact]
         public void Leave_Hides_WhenShown()
         {

@@ -16,6 +16,12 @@ namespace StickyEdge
         public static EdgeSide NearestSide(double x, Rect workArea, double width) =>
             x - workArea.Left <= workArea.Right - (x + width) ? EdgeSide.Left : EdgeSide.Right;
 
+        public static double DockLeft(EdgeSide side, Rect workArea, double width) =>
+            side == EdgeSide.Left ? workArea.Left : ClampX(workArea.Right - width, workArea, width);
+
+        public static double HiddenOffset(EdgeSide side, double width, double stripWidth) =>
+            (side == EdgeSide.Left ? -1 : 1) * (width - stripWidth);
+
         public static bool TrySnap(ref double x, Rect workArea, double width, double threshold = SnapDistance)
         {
             var left = Math.Abs(x - workArea.Left);

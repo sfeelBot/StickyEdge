@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 namespace StickyEdge
 {
-    // Transparent layered window docked to the primary monitor's right edge.
+    // Transparent layered window that hides at either edge of the primary monitor.
     // Only Panel is painted; transparent pixels pass clicks to the desktop.
     // XAML subclasses use <local:EdgeWindow> as root; their content is moved into Panel.
     public abstract class EdgeWindow : Window
@@ -17,7 +17,7 @@ namespace StickyEdge
         public const double StripWidth = 12;
         public const double StripHeight = 100;
 
-        // Auto-hide timing: the delay remains separate from the Apple-like enter/exit motion.
+        // The auto-hide delay is separate from the slide duration.
         private const int HideDelayMs = 120;
         private const double StateMs = 150;
         private const double BodyRadius = 8;
@@ -32,24 +32,28 @@ namespace StickyEdge
         private readonly EdgeLogic _logic = new EdgeLogic();
         private readonly DispatcherTimer _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HideDelayMs) };
         private readonly TranslateTransform _slide = new TranslateTransform();
-        private readonly ScaleTransform _panelScale = new ScaleTransform(1, 1);
-        private readonly TranslateTransform _bodySlide = new TranslateTransform();
         private readonly Grid _root = new Grid();
         private readonly ContentPresenter _body = new ContentPresenter();
         private readonly double _panelWidth;
         private double _dragOffsetX, _dragOffsetY;
         private EdgeSide _side;
         private double _freeLeft;
+        private Rect _workArea;
         private ButtonBase? _pinButton, _opacityButton;
         private readonly Border _grip;
+        private readonly Border _strip, _bodyBox, _bodyEdge;
+        private bool _returningToFreePosition;
+        private Point? _pointerAtHide;
+        private static readonly DependencyProperty PanelLeftProperty = DependencyProperty.Register(
+            "PanelLeft", typeof(double), typeof(EdgeWindow),
+            new PropertyMetadata(0d, (element, e) => ((EdgeWindow)element).PositionPanel((double)e.NewValue)));
         private readonly ScaleTransform _gripScale = new ScaleTransform();
 
-        private static readonly ElasticEase Spring = new ElasticEase { Oscillations = 1, Springiness = 7 };
 
         public FrameworkElement Panel { get; }
         public bool Pinned => _logic.Mode == EdgeMode.Pinned;
         public double Y => Top;
-        public double X => Left;
+        public double X => _freeLeft;
         public EdgeSide Side => _side;
 
         // Raised when Y or Pinned changes (for persistence).
@@ -70,8 +74,8 @@ namespace StickyEdge
             WindowStartupLocation = WindowStartupLocation.Manual;
             Width = width;
             var wa = SystemParameters.WorkArea;
-            Left = x == 0 ? (side == EdgeSide.Right ? wa.Right - width : wa.Left) : EdgeGeometry.ClampX(x, wa, width);
-            _freeLeft = Left;
+            _workArea = wa;
+            _freeLeft = x == 0 ? EdgeGeometry.DockLeft(side, wa, width) : EdgeGeometry.ClampX(x, wa, width);
             Top = EdgeGeometry.ClampY(y, wa, StripHeight);
 
             SetResourceReference(FontFamilyProperty, "UiFont");
@@ -89,53 +93,37 @@ namespace StickyEdge
             // 1px dark outer edge (inside the 12 DIP) keeps light strips >= 3:1 against white windows.
             // Fixed height, shorter than App.SlotStep: strips of stacked windows never cover each other,
             // and below it the column is transparent (click-through) even though the window is taller.
-            var strip = new Border
+            _strip = new Border
             {
                 Width = StripWidth, Height = StripHeight, VerticalAlignment = VerticalAlignment.Top,
-                Child = _grip, BorderThickness = new Thickness(1, 0, 0, 0)
+                Child = _grip
             };
-            strip.SetResourceReference(Border.BackgroundProperty, "StripBrush");
-            strip.SetResourceReference(Border.BorderBrushProperty, "StripEdgeBrush");
-            strip.SetResourceReference(Border.CornerRadiusProperty, "StripRadius");
-            DockPanel.SetDock(strip, Dock.Left);
+            _strip.SetResourceReference(Border.BackgroundProperty, "StripBrush");
+            _strip.SetResourceReference(Border.BorderBrushProperty, "StripEdgeBrush");
             // Background and edge paint the body only, never the strip column.
             // No DropShadowEffect: in a layered window its pixels would widen the hit-testable strip.
             // The edge is drawn over the fill (inner Border), so the body's colored area spans the same
             // rows as the strip instead of ending 1px short at the top and bottom.
-            var bodyEdge = new Border { Child = _body, BorderThickness = new Thickness(0, 1, 0, 1) };
-            bodyEdge.SetResourceReference(Border.BorderBrushProperty, "PanelEdgeBrush");
-            var bodyBox = new Border { Child = bodyEdge, RenderTransform = _bodySlide };
-            bodyBox.SetResourceReference(Border.BackgroundProperty, "PanelBackground");
-            // Round the body's bottom-left corner only where nothing is beside it. A short body (empty
-            // checklist) ends level with the 100 DIP strip; a full radius there cut a notch next to the
-            // strip and left the strip's square corner sticking out below the body.
-            bodyBox.SizeChanged += (_, e) =>
-            {
-                var r = new CornerRadius(0, 0, 0, Math.Clamp(e.NewSize.Height - StripHeight, 0, BodyRadius));
-                bodyBox.CornerRadius = r;
-                bodyEdge.CornerRadius = r;
-            };
-            var panel = new DockPanel
-            {
-                RenderTransform = new TransformGroup { Children = { _slide, _panelScale } },
-                RenderTransformOrigin = side == EdgeSide.Right ? new Point(1, 0.5) : new Point(0, 0.5)
-            };
-            panel.Children.Add(strip);
-            panel.Children.Add(bodyBox);
+            _bodyEdge = new Border { Child = _body, BorderThickness = new Thickness(0, 1, 0, 1) };
+            _bodyEdge.SetResourceReference(Border.BorderBrushProperty, "PanelEdgeBrush");
+            _bodyBox = new Border { Child = _bodyEdge };
+            _bodyBox.SetResourceReference(Border.BackgroundProperty, "PanelBackground");
+            _bodyBox.SizeChanged += (_, _) => UpdateBodyCorners();
+            var panel = new DockPanel { RenderTransform = _slide };
+            panel.Children.Add(_strip);
+            panel.Children.Add(_bodyBox);
             Panel = panel;
+            SetSide(x == 0 ? side : EdgeGeometry.NearestSide(_freeLeft, wa, width));
             _root.UseLayoutRounding = true; // crisp 12 DIP strip at 125%/150%
+            _root.ClipToBounds = true;
             _root.Children.Add(panel);
             UpdatePinLook();
             Content = _root;
-            _slide.X = side == EdgeSide.Right ? width - StripWidth : 0;
+            MovePanel(HiddenPanelLeft(wa), animate: false);
 
-            MouseEnter += (_, _) => { _hideTimer.Stop(); _logic.PointerEnter(); Apply(); };
+            MouseEnter += (_, _) => ShowOnHover();
+            MouseMove += (_, _) => { if (_logic.Mode == EdgeMode.Hidden) ShowOnHover(); };
             MouseLeave += (_, _) => { _logic.PointerLeave(); _hideTimer.Stop(); _hideTimer.Start(); };
-            PreviewMouseDown += (_, e) =>
-            {
-                // A pin button toggles itself; auto-pinning first would make it undo the pin.
-                if (_pinButton != null && e.OriginalSource is Visual v && _pinButton.IsAncestorOf(v)) return;
-            };
             // Only a text box with focus keeps the panel open; buttons, checkboxes etc. do not.
             // Got/Lost (not IsKeyboardFocusWithinChanged) so moves between children inside the window are seen too.
             KeyboardFocusChangedEventHandler onFocus = (_, _) =>
@@ -149,7 +137,10 @@ namespace StickyEdge
             _hideTimer.Tick += (_, _) =>
             {
                 _hideTimer.Stop();
-                if (_logic.ShouldHide() && !KeepShown) { _logic.Hide(); Apply(); }
+                if (_returningToFreePosition || IsMouseCaptureWithin || !_logic.ShouldHide() || KeepShown) return;
+                _pointerAtHide = PointToScreen(Mouse.GetPosition(this));
+                _logic.Hide();
+                Apply();
             };
             SizeChanged += (_, _) => Top = ClampTop(Top);
 
@@ -166,11 +157,46 @@ namespace StickyEdge
             };
         }
 
+        private void ShowOnHover()
+        {
+            bool hidden = _logic.Mode == EdgeMode.Hidden;
+            // The strip can slide under a stationary cursor as the panel finishes hiding.
+            if (hidden && _pointerAtHide == PointToScreen(Mouse.GetPosition(this))) return;
+            _hideTimer.Stop();
+            _logic.PointerEnter();
+            if (hidden) Apply();
+        }
+
+        private void SetSide(EdgeSide side)
+        {
+            _side = side;
+            bool left = side == EdgeSide.Left;
+            DockPanel.SetDock(_strip, left ? Dock.Right : Dock.Left);
+            _strip.BorderThickness = left ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0);
+            _strip.CornerRadius = left ? new CornerRadius(0, BodyRadius, BodyRadius, 0) : new CornerRadius(BodyRadius, 0, 0, BodyRadius);
+            UpdateBodyCorners();
+        }
+
+        private void UpdateBodyCorners()
+        {
+            // Keep the short body's corner flush with the strip.
+            var radius = Math.Clamp(_bodyBox.ActualHeight - StripHeight, 0, BodyRadius);
+            var corners = _side == EdgeSide.Left
+                ? new CornerRadius(0, 0, radius, 0)
+                : new CornerRadius(0, 0, 0, radius);
+            _bodyBox.CornerRadius = corners;
+            _bodyEdge.CornerRadius = corners;
+        }
+
         private void Redock()
         {
             var wa = SystemParameters.WorkArea;
-            if (_logic.Mode == EdgeMode.Hidden) Left = _side == EdgeSide.Right ? wa.Right - _panelWidth : wa.Left;
-            else Left = EdgeGeometry.ClampX(_freeLeft, wa, _panelWidth);
+            _freeLeft = IsDocked
+                ? EdgeGeometry.DockLeft(_side, wa, _panelWidth)
+                : EdgeGeometry.ClampX(_freeLeft, wa, _panelWidth);
+            _workArea = wa;
+            SetSide(EdgeGeometry.NearestSide(_freeLeft, wa, _panelWidth));
+            MovePanel(_logic.Mode == EdgeMode.Hidden ? HiddenPanelLeft(wa) : _freeLeft, animate: false);
             Top = ClampTop(Top);
         }
 
@@ -242,6 +268,7 @@ namespace StickyEdge
         {
             handle.MouseLeftButtonDown += (_, e) =>
             {
+                MovePanel(Left, animate: false);
                 _dragOffsetX = e.GetPosition(this).X; _dragOffsetY = e.GetPosition(this).Y;
                 handle.CaptureMouse();
                 e.Handled = true;
@@ -251,7 +278,7 @@ namespace StickyEdge
                 if (!handle.IsMouseCaptured) return;
                 var p = e.GetPosition(this);
                 var wa = SystemParameters.WorkArea;
-                Left = EdgeGeometry.ClampX(Left + p.X - _dragOffsetX, wa, _panelWidth);
+                MovePanel(EdgeGeometry.ClampX(Left + p.X - _dragOffsetX, wa, _panelWidth), animate: false);
                 Top = EdgeGeometry.ClampY(Top + p.Y - _dragOffsetY, wa, ActualHeight);
             };
             handle.MouseLeftButtonUp += (_, e) =>
@@ -260,15 +287,12 @@ namespace StickyEdge
                 handle.ReleaseMouseCapture();
                 var wa = SystemParameters.WorkArea;
                 var x = Left;
-                if (EdgeGeometry.TrySnap(ref x, wa, _panelWidth))
-                {
-                    Left = x;
-                    _side = x <= wa.Left ? EdgeSide.Left : EdgeSide.Right;
-                    _slide.X = 0;
-                    _bodySlide.X = 0;
-                }
-                _freeLeft = Left;
+                EdgeGeometry.TrySnap(ref x, wa, _panelWidth);
+                _freeLeft = x;
+                SetSide(EdgeGeometry.NearestSide(x, wa, _panelWidth));
+                MovePanel(x, animate: false);
                 RaiseLayoutChanged();
+                HideSoon();
             };
         }
 
@@ -278,51 +302,56 @@ namespace StickyEdge
             return EdgeGeometry.ClampY(top, wa, Math.Max(ActualHeight, StripHeight));
         }
 
-        private void Apply()
+        private double HiddenPanelLeft(Rect workArea) =>
+            EdgeGeometry.DockLeft(_side, workArea, _panelWidth) +
+            EdgeGeometry.HiddenOffset(_side, _panelWidth, StripWidth);
+
+        private bool IsDocked => Math.Abs(_freeLeft - EdgeGeometry.DockLeft(_side, _workArea, _panelWidth)) < 0.5;
+
+        private void PositionPanel(double panelLeft)
         {
-            // BeginAnimation replaces any running motion from its current value, so re-entry reverses cleanly.
-            bool hide = _logic.Mode == EdgeMode.Hidden;
-            bool reduced = !SystemParameters.ClientAreaAnimation;
-            if (reduced)
+            // Clip only the portion crossing the edge of the work area.
+            double windowLeft = EdgeGeometry.ClampX(panelLeft, _workArea, _panelWidth);
+            if (Left != windowLeft) Left = windowLeft;
+            _slide.X = panelLeft - windowLeft;
+        }
+
+        private void MovePanel(double target, bool animate)
+        {
+            double current = Left + _slide.X;
+            BeginAnimation(PanelLeftProperty, null);
+            _returningToFreePosition = false;
+            if (!animate || Math.Abs(current - target) < 0.5)
             {
-                if (_side == EdgeSide.Right) _slide.X = hide ? _panelWidth - StripWidth : 0;
-                else _bodySlide.X = hide ? -_panelWidth : 0;
-                _panelScale.ScaleX = 1;
-                _panelScale.ScaleY = 1;
-                _body.Opacity = hide ? 0.92 : 1;
-                UpdatePinLook();
+                SetValue(PanelLeftProperty, target);
+                PositionPanel(target);
                 return;
             }
-            var duration = TimeSpan.FromMilliseconds(reduced ? MotionTokens.ReducedMilliseconds :
-                (hide ? MotionTokens.HideMilliseconds : MotionTokens.ShowMilliseconds));
-            var slideTo = _side == EdgeSide.Right
-                ? (hide ? _panelWidth - StripWidth : 0)
-                : (hide ? -_panelWidth : 0);
-            var slide = new DoubleAnimation(slideTo, duration)
+            bool hide = _logic.Mode == EdgeMode.Hidden;
+            bool free = !IsDocked;
+            _returningToFreePosition = !hide && free;
+            var motion = new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(MotionTokens.Duration(hide, free)))
             {
-                EasingFunction = reduced ? null : Spring,
-                FillBehavior = FillBehavior.HoldEnd
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+                FillBehavior = FillBehavior.Stop
             };
-            var scale = new DoubleAnimation(hide ? MotionTokens.HideScale : 1, duration)
+            if (_returningToFreePosition)
             {
-                EasingFunction = reduced ? null : Spring,
-                FillBehavior = FillBehavior.HoldEnd
-            };
-            if (_side == EdgeSide.Right)
-            {
-                _slide.BeginAnimation(TranslateTransform.XProperty, slide);
+                motion.Completed += (_, _) =>
+                {
+                    _returningToFreePosition = false;
+                    HideSoon();
+                };
             }
-            else
-            {
-                _bodySlide.BeginAnimation(TranslateTransform.XProperty, slide);
-            }
-            _panelScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
-            _panelScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
-            _body.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(hide ? 0.92 : 1, duration)
-            {
-                EasingFunction = Spring,
-                FillBehavior = FillBehavior.HoldEnd
-            });
+            BeginAnimation(PanelLeftProperty, motion);
+            SetValue(PanelLeftProperty, target);
+        }
+
+        private void Apply()
+        {
+            bool hide = _logic.Mode == EdgeMode.Hidden;
+            MovePanel(hide ? HiddenPanelLeft(_workArea) : _freeLeft,
+                animate: SystemParameters.ClientAreaAnimation);
             UpdatePinLook();
         }
 
