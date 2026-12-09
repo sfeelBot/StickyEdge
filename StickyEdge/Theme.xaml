@@ -48,6 +48,8 @@
     <SolidColorBrush x:Key="SelectionBrush" Color="#3B82DB" />
     <SolidColorBrush x:Key="HeaderDangerFill" Color="#F7E5E2" />
     <SolidColorBrush x:Key="HeaderDangerInk" Color="#8A322D" />
+    <SolidColorBrush x:Key="LibraryBackground" Color="#F0F2EF" />
+    <SolidColorBrush x:Key="LibraryCard" Color="#FAFBF8" />
 
     <!-- Icon-only button: pin, color, delete, row delete. 28x28 target. -->
     <Style x:Key="HeaderButton" TargetType="Button">

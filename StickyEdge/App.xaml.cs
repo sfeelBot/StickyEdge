@@ -62,12 +62,16 @@ namespace StickyEdge
             _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _saveTimer.Tick += (_, _) => SaveNow();
 
-            foreach (var note in _state.Notes) Open(note);
+            ApplyTheme();
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
+            foreach (var note in _state.Notes.Where(note => !note.Closed)) Open(note);
             if (_state.Clock.Enabled) ShowClock();
             if (_state.Stopwatch.Enabled) ShowStopwatch();
             if (_state.Timer.Enabled) ShowTimer();
 
             var menu = new System.Windows.Forms.ContextMenuStrip();
+            menu.Items.Add("메모 모아보기", null, (_, _) => ShowNotes(search: true));
+            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             menu.Items.Add("새 글 메모", null, (_, _) => AddNote("text"));
             menu.Items.Add("새 체크리스트", null, (_, _) => AddNote("check"));
             _clockItem = new System.Windows.Forms.ToolStripMenuItem("시계 위젯 켜기/끄기", null,
@@ -87,6 +91,9 @@ namespace StickyEdge
                 ContextMenuStrip = menu,
                 Visible = true
             };
+            _tray.DoubleClick += (_, _) => ShowNotes(search: true);
+            StartNotebookHotkeys();
+            StartFolderSync();
             if (firstRun)
                 _tray.ShowBalloonTip(10000, "StickyEdge",
                     "트레이 아이콘을 오른쪽 클릭해 새 메모나 시계를 추가하세요. 아이콘이 안 보이면 작업 표시줄의 ^ 를 확인하세요.",
@@ -96,10 +103,18 @@ namespace StickyEdge
         protected override void OnExit(ExitEventArgs e)
         {
             EdgeWindow.AppExiting = true;
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+            StopNotebookHotkeys();
+            _syncTimer?.Stop();
             FinalSave();
             DisposeTray();
             _instanceMutex?.Dispose();
             base.OnExit(e);
+        }
+
+        private void OnSystemPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+        {
+            if (Theme == NoteTheme.System) Dispatcher.BeginInvoke(new Action(ApplyTheme));
         }
 
         private static bool _finalSaveFailed, _crashed;
@@ -137,6 +152,11 @@ namespace StickyEdge
 
         public static void AddNote(string kind)
         {
+            CreateNote(kind);
+        }
+
+        internal static void CreateNote(string kind, Action<NoteData>? initialize = null)
+        {
             if (_state == null) return;
             var note = new NoteData
             {
@@ -148,15 +168,17 @@ namespace StickyEdge
                 Side = EdgeSide.Right,
                 Pinned = true // opens slid out and stays so the user sees what was just created
             };
+            initialize?.Invoke(note);
             _state.Notes.Add(note);
-            Open(note);
-            SaveSoon();
+            OpenNote(note);
+            NoteChanged(note);
         }
 
         public static void RemoveNote(string id)
         {
             if (_state == null) return;
             _state.Notes.RemoveAll(n => n.Id == id);
+            if (Guid.TryParse(id, out _)) _state.DeletedNotes[id] = DateTimeOffset.UtcNow;
             SaveNow();
         }
 
@@ -237,10 +259,11 @@ namespace StickyEdge
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         }
 
-        private static void Open(NoteData note)
+        private static NoteWindow Open(NoteData note)
         {
             NoteWindow w = note.Kind == "check" ? new ChecklistWindow(note) : new TextNoteWindow(note);
             w.Show();
+            return w;
         }
 
         // First slot (stepping SlotStep down from the top) that no open strip occupies.

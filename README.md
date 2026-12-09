@@ -42,6 +42,16 @@ dotnet test StickyEdge.Tests
 dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
+## 메모 모아보기와 편집
+
+- 트레이 메뉴 또는 `Ctrl+H`로 메모 모아보기를 엽니다. `Ctrl+F`로 제목, 본문, 체크리스트와 출처를 검색할 수 있습니다.
+- `Ctrl+N`으로 새 글 메모를 만들고, `Ctrl+W`나 머리줄 ×로 화면에서 닫습니다. 닫은 메모는 모아보기에서 다시 열 수 있습니다. 삭제는 머리줄 우클릭 메뉴 또는 `Ctrl+D`입니다. `Ctrl+Tab`과 `Ctrl+Shift+Tab`으로 메모와 목록 사이를 이동합니다.
+- 글 메모에서 `Ctrl+B` 굵게, `Ctrl+I` 기울임, `Ctrl+U` 밑줄, `Ctrl+T` 취소선, `Ctrl+Shift+L` 글머리 기호를 사용합니다. 체크리스트에서는 항목별로 `Ctrl+B`를 사용합니다.
+- 머리줄 우클릭 메뉴에서 이미지 추가, 클립보드 이미지 붙여넣기, 손글씨, 메모 복사와 HTML 내보내기를 사용합니다. 이미지 썸네일을 클릭하면 크게 보고, 우클릭하면 제거할 수 있습니다. 손글씨 창은 펜과 획 지우개를 제공합니다.
+- `Win+Alt+C`는 활성 창의 보이는 영역을 캡처해 메모에 첨부하고, `Win+Alt+N`은 캡처 없이 현재 창을 출처로 기록합니다. `Win+Alt+S`로 목록을 열면 현재 출처에 연결한 메모가 먼저 나옵니다. 브라우저가 접근성 API에 웹 주소를 제공하면 출처에 주소를 저장합니다. 다른 앱이 단축키를 선점하면 트레이에서 알립니다.
+- 목록의 설정에서 밝게·어둡게·Windows 설정 따르기와 삭제 확인을 고릅니다.
+- 여러 PC의 메모 내용은 목록 설정에서 같은 동기화 폴더를 지정해 공유할 수 있습니다. OneDrive나 공유 드라이브처럼 PC 간에 연결된 폴더를 사용합니다. 최근에 수정하거나 삭제한 내용을 반영하며, 각 PC의 창 위치와 표시 상태는 따로 저장됩니다. Microsoft Sticky Notes 계정 및 OneNote 모바일 앱과의 연동은 지원하지 않습니다.
+
 ## v0.2 위젯
 
 세계 시계, 스톱워치, 타이머는 각각 독립된 가장자리 창으로 사용할 수 있습니다. 트레이 메뉴에서 각 위젯을
@@ -58,7 +68,7 @@ dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:Publish
 - 화면 배율 125%·150%에서는 직접 확인하지 못했습니다. 100%에서만 확인했습니다.
 - 창을 많이 띄우면(작업 영역이 작을 때 5개 안팎) 띠가 겹칠 수 있습니다.
 - 체크리스트에서 한글 입력 중 Enter 동작은 직접 테스트하지 못했습니다.
-- 시작 시 자동 실행과 동기화는 지원하지 않습니다. 왼쪽에 숨은 창은 화면 안쪽을 향해 오른쪽으로 펼쳐집니다.
+- 시작 시 자동 실행은 지원하지 않습니다. 왼쪽에 숨은 창은 화면 안쪽을 향해 오른쪽으로 펼쳐집니다.
 
 ## 구조
 

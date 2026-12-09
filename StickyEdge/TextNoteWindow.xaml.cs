@@ -2,16 +2,19 @@ namespace StickyEdge
 {
     public partial class TextNoteWindow : NoteWindow
     {
+        protected override System.Windows.IInputElement Editor => Body;
+
         public TextNoteWindow(NoteData note) : base(note, defaultHeight: 220)
         {
             InitializeComponent();
-            Body.LoadText(note.Text, note.BoldSpans);
+            Body.LoadText(note.Text, note.BoldSpans, note.StyledSpans, note.BulletParagraphs);
             Body.TextChanged += (_, _) =>
             {
-                (Note.Text, Note.BoldSpans) = Body.ReadText();
-                App.SaveSoon();
+                (Note.Text, Note.BoldSpans, Note.StyledSpans, Note.BulletParagraphs) = Body.ReadContent();
+                App.NoteChanged(Note);
             };
-            WireHeader(Header, TitleBox, PinButton, ColorButton, OpacityButton, DeleteButton);
+            WireMedia(MediaHost);
+            WireHeader(Header, TitleBox, PinButton, ColorButton, OpacityButton, CloseButton);
         }
     }
 }

@@ -22,6 +22,7 @@ namespace StickyEdge
                 var s = JsonSerializer.Deserialize<AppState>(File.ReadAllText(_path)) ?? throw new JsonException("null");
                 // explicit JSON nulls bypass property initializers
                 s.Notes ??= new();
+                s.DeletedNotes ??= new();
                 s.Clock ??= new();
                 s.Stopwatch ??= new();
                 s.Timer ??= new();
@@ -34,6 +35,7 @@ namespace StickyEdge
                     n.Items ??= new();
                     n.Items.RemoveAll(i => i == null);
                     n.Title ??= "";
+                    n.Attachments?.RemoveAll(attachment => attachment == null);
                     n.Text ??= "";
                     n.Opacity = ClampOpacity(n.Opacity);
                     if (n.Bold && n.Text.Length > 0) n.BoldSpans ??= new() { new(0, n.Text.Length) };

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
@@ -7,6 +8,11 @@ namespace StickyEdge
 
     // Offsets count UTF-16 code units in the saved plain text.
     public readonly record struct BoldSpan(int Start, int Length);
+    public enum NoteTheme { System, Light, Dark }
+    [Flags]
+    public enum TextStyle { None = 0, Italic = 1, Underline = 2, Strike = 4 }
+    public readonly record struct StyledSpan(int Start, int Length, TextStyle Style);
+    public sealed record NoteAttachment(string Name, byte[] Png);
 
     public class CheckItem
     {
@@ -32,6 +38,15 @@ namespace StickyEdge
         public bool Pinned { get; set; }
         public string Title { get; set; } = "";
         public double Opacity { get; set; } = 1.0; // whole window, strip included; legacy 0.4 is migrated to 0.95
+        public bool Closed { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
+        public string? SourceTitle { get; set; }
+        public string? SourceApplication { get; set; }
+        public string? SourceUrl { get; set; }
+        public List<NoteAttachment>? Attachments { get; set; }
+        public byte[]? Ink { get; set; }
+        public List<StyledSpan>? StyledSpans { get; set; }
+        public List<int>? BulletParagraphs { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool Bold { get; set; } // Legacy whole-note formatting, migrated on load.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -64,6 +79,10 @@ namespace StickyEdge
 
     public class AppState
     {
+        public NoteTheme Theme { get; set; }
+        public bool ConfirmDeletion { get; set; } = true;
+        public string? SyncFolder { get; set; }
+        public Dictionary<string, DateTimeOffset> DeletedNotes { get; set; } = new();
         public List<NoteData> Notes { get; set; } = new();
         public ClockData Clock { get; set; } = new();
         public WidgetData Stopwatch { get; set; } = new();

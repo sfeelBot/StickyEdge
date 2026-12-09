@@ -10,6 +10,8 @@ namespace StickyEdge
 {
     public partial class ChecklistWindow : NoteWindow
     {
+        protected override System.Windows.IInputElement Editor => NewItem;
+
         public ChecklistWindow(NoteData note) : base(note)
         {
             InitializeComponent();
@@ -27,9 +29,10 @@ namespace StickyEdge
                 AddRow(item);
                 NewItem.LoadText("");
                 e.Handled = true;
-                App.SaveSoon();
+                App.NoteChanged(Note);
             };
-            WireHeader(Header, TitleBox, PinButton, ColorButton, OpacityButton, DeleteButton);
+            WireMedia(MediaHost);
+            WireHeader(Header, TitleBox, PinButton, ColorButton, OpacityButton, CloseButton);
         }
 
         private void UpdateNewItemHint() => NewItemHint.Visibility =
@@ -88,16 +91,16 @@ namespace StickyEdge
             {
                 (item.Text, item.BoldSpans) = editor.ReadText();
                 AutomationProperties.SetName(check, item.Text);
-                App.SaveSoon();
+                App.NoteChanged(Note);
             };
-            RoutedEventHandler onCheck = (_, _) => { item.Done = check.IsChecked == true; UpdateCompletion(); App.SaveSoon(); };
+            RoutedEventHandler onCheck = (_, _) => { item.Done = check.IsChecked == true; UpdateCompletion(); App.NoteChanged(Note); };
             check.Checked += onCheck;
             check.Unchecked += onCheck;
             remove.Click += (_, _) =>
             {
                 Note.Items.Remove(item);
                 ItemsHost.Children.Remove(row);
-                App.SaveSoon();
+                App.NoteChanged(Note);
             };
         }
     }

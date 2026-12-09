@@ -358,6 +358,13 @@ namespace StickyEdge
             HideSoon();
         }
 
+        protected void RevealForEditing()
+        {
+            _logic.PointerEnter();
+            Apply();
+            Activate();
+        }
+
         // Subclasses veto auto-hide while this is true (e.g. a ComboBox drop-down is open:
         // its popup is a separate window, so the pointer "leaves" while still using it).
         protected virtual bool KeepShown => false;
