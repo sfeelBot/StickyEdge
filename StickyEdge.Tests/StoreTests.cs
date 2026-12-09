@@ -116,6 +116,47 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void Load_V01State_MapsClockAndDefaultsNewWidgets()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"Clock\":{\"Y\":10,\"Pinned\":true,\"Enabled\":true,\"ZoneIds\":[\"UTC\"]}}");
+
+            var r = new Store(P).Load();
+
+            Assert.True(r.Clock.Enabled);
+            Assert.Equal(10, r.Clock.Y);
+            Assert.True(r.Clock.Pinned);
+            Assert.False(r.Stopwatch.Enabled);
+            Assert.Equal(40, r.Stopwatch.Y);
+            Assert.False(r.Stopwatch.Pinned);
+            Assert.Equal(1.0, r.Stopwatch.Opacity);
+            Assert.False(r.Timer.Enabled);
+            Assert.Equal(300, r.Timer.Seconds);
+            Assert.Equal(1.0, r.Timer.Opacity);
+        }
+
+        [Fact]
+        public void RoundTrip_KeepsWidgetState()
+        {
+            var s = new AppState
+            {
+                Stopwatch = new WidgetData { Enabled = true, Y = 80, Pinned = true, Opacity = 0.55 },
+                Timer = new TimerData { Enabled = true, Y = 160, Pinned = false, Opacity = 0.7, Seconds = 125 }
+            };
+
+            new Store(P).Save(s);
+            var r = new Store(P).Load();
+
+            Assert.True(r.Stopwatch.Enabled);
+            Assert.Equal(80, r.Stopwatch.Y);
+            Assert.True(r.Stopwatch.Pinned);
+            Assert.Equal(0.55, r.Stopwatch.Opacity);
+            Assert.True(r.Timer.Enabled);
+            Assert.Equal(160, r.Timer.Y);
+            Assert.Equal(125, r.Timer.Seconds);
+        }
+
+        [Fact]
         public void Store_Load_DropsNullEntries()
         {
             Directory.CreateDirectory(_dir);

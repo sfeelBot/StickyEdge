@@ -38,6 +38,16 @@ dotnet test StickyEdge.Tests
 dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
+## v0.2 위젯
+
+세계 시계, 스톱워치, 타이머는 각각 독립된 가장자리 창으로 사용할 수 있습니다. 트레이 메뉴에서 각 위젯을
+개별적으로 켜고 끌 수 있으며, 창의 위치·고정·투명도는 위젯별로 저장됩니다. 투명도 버튼은 스트립과 본문에
+같은 값(100/85/70/55/40%)을 적용합니다.
+
+- 세계 시계: 여러 시간대를 추가하고 현재 시간을 확인합니다.
+- 스톱워치: 시작·일시정지·초기화를 제공하며 실행 시간은 저장하지 않습니다.
+- 타이머: `분:초` 입력과 1분·5분·10분 빠른 설정을 지원합니다. 종료 시 알림음 세 번과 트레이 알림을 표시하고 창을 펼쳐 고정합니다. 실행 중인 타이머는 재실행 후 복원하지 않습니다.
+
 ## 알려진 제한
 
 - 주 모니터의 오른쪽 가장자리에서만 동작합니다. 보조 모니터와 다른 가장자리는 지원하지 않습니다.

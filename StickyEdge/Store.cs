@@ -23,6 +23,8 @@ namespace StickyEdge
                 // explicit JSON nulls bypass property initializers
                 s.Notes ??= new();
                 s.Clock ??= new();
+                s.Stopwatch ??= new();
+                s.Timer ??= new();
                 s.Clock.ZoneIds ??= new();
                 // ... and so do null array entries ([null] would crash window creation)
                 s.Notes.RemoveAll(n => n == null);
@@ -35,6 +37,9 @@ namespace StickyEdge
                     n.Opacity = ClampOpacity(n.Opacity);
                 }
                 s.Clock.Opacity = ClampOpacity(s.Clock.Opacity);
+                s.Stopwatch.Opacity = ClampOpacity(s.Stopwatch.Opacity);
+                s.Timer.Opacity = ClampOpacity(s.Timer.Opacity);
+                if (s.Timer.Seconds < 1) s.Timer.Seconds = 300;
                 return s;
             }
             catch (JsonException)

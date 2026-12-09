@@ -27,6 +27,9 @@ namespace StickyEdge
         }
         private static System.Windows.Forms.ToolStripMenuItem? _clockItem;
         private static ClockWindow? _clock;
+        private static System.Windows.Forms.ToolStripMenuItem? _stopwatchItem, _timerItem;
+        private static StopwatchWindow? _stopwatch;
+        private static TimerWindow? _timer;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -61,13 +64,21 @@ namespace StickyEdge
 
             foreach (var note in _state.Notes) Open(note);
             if (_state.Clock.Enabled) ShowClock();
+            if (_state.Stopwatch.Enabled) ShowStopwatch();
+            if (_state.Timer.Enabled) ShowTimer();
 
             var menu = new System.Windows.Forms.ContextMenuStrip();
             menu.Items.Add("새 글 메모", null, (_, _) => AddNote("text"));
             menu.Items.Add("새 체크리스트", null, (_, _) => AddNote("check"));
             _clockItem = new System.Windows.Forms.ToolStripMenuItem("시계 위젯 켜기/끄기", null,
-                (_, _) => SetClockEnabled(!_state.Clock.Enabled)) { Checked = _state.Clock.Enabled };
+                (_, _) => SetWidgetEnabled("clock", !_state.Clock.Enabled)) { Checked = _state.Clock.Enabled };
             menu.Items.Add(_clockItem);
+            _stopwatchItem = new System.Windows.Forms.ToolStripMenuItem("스톱워치 켜기/끄기", null,
+                (_, _) => SetWidgetEnabled("stopwatch", !_state.Stopwatch.Enabled)) { Checked = _state.Stopwatch.Enabled };
+            menu.Items.Add(_stopwatchItem);
+            _timerItem = new System.Windows.Forms.ToolStripMenuItem("타이머 켜기/끄기", null,
+                (_, _) => SetWidgetEnabled("timer", !_state.Timer.Enabled)) { Checked = _state.Timer.Enabled };
+            menu.Items.Add(_timerItem);
             menu.Items.Add("종료", null, (_, _) => { EdgeWindow.AppExiting = true; Shutdown(); });
             _tray = new System.Windows.Forms.NotifyIcon
             {
@@ -148,21 +159,26 @@ namespace StickyEdge
         }
 
         // Tray toggle and the clock window's close button.
-        public static void SetClockEnabled(bool on)
+        public static void SetClockEnabled(bool on) => SetWidgetEnabled("clock", on);
+
+        public static void SetWidgetEnabled(string kind, bool on)
         {
-            if (_state == null || _state.Clock.Enabled == on) return;
+            if (_state == null) return;
+            WidgetData data = kind switch { "clock" => _state.Clock, "stopwatch" => _state.Stopwatch, "timer" => _state.Timer, _ => throw new ArgumentException("Unknown widget kind", nameof(kind)) };
+            if (data.Enabled == on) return;
             if (on)
             {
-                _state.Clock.Y = FreeY(); // re-enabling finds a slot not covered by a note
-                _state.Clock.Enabled = true;
-                ShowClock();
+                data.Y = FreeY(); data.Enabled = true;
+                if (kind == "clock") ShowClock(); else if (kind == "stopwatch") ShowStopwatch(); else ShowTimer();
             }
             else
             {
-                _state.Clock.Enabled = false;
-                _clock?.ForceClose();
+                data.Enabled = false;
+                if (kind == "clock") _clock?.ForceClose(); else if (kind == "stopwatch") _stopwatch?.ForceClose(); else _timer?.ForceClose();
             }
-            if (_clockItem != null) _clockItem.Checked = on;
+            if (_clockItem != null && kind == "clock") _clockItem.Checked = on;
+            if (_stopwatchItem != null && kind == "stopwatch") _stopwatchItem.Checked = on;
+            if (_timerItem != null && kind == "timer") _timerItem.Checked = on;
             SaveNow();
         }
 
@@ -172,6 +188,22 @@ namespace StickyEdge
             _clock.Closed += (_, _) => _clock = null;
             _clock.Show();
         }
+
+        private static void ShowStopwatch()
+        {
+            _stopwatch = new StopwatchWindow(_state!.Stopwatch);
+            _stopwatch.Closed += (_, _) => _stopwatch = null;
+            _stopwatch.Show();
+        }
+
+        private static void ShowTimer()
+        {
+            _timer = new TimerWindow(_state!.Timer);
+            _timer.Closed += (_, _) => _timer = null;
+            _timer.Show();
+        }
+
+        public static void ShowTimerFinished() => _tray?.ShowBalloonTip(3000, "StickyEdge", "타이머 종료", System.Windows.Forms.ToolTipIcon.Info);
 
         // Debounced: restart the 500ms timer on every edit.
         public static void SaveSoon()

@@ -21,12 +21,21 @@ namespace StickyEdge
         public double Opacity { get; set; } = 1.0; // whole window, strip included; Store clamps to 0.4..1.0
     }
 
-    public class ClockData
+    public class WidgetData
     {
+        public bool Enabled { get; set; }
         public double Y { get; set; } = 40;
         public bool Pinned { get; set; }
         public double Opacity { get; set; } = 1.0;
-        public bool Enabled { get; set; }
+    }
+
+    public class TimerData : WidgetData
+    {
+        public int Seconds { get; set; } = 300;
+    }
+
+    public class ClockData : WidgetData
+    {
         public List<string> ZoneIds { get; set; } = new()
         {
             "Korea Standard Time", "Tokyo Standard Time", "Eastern Standard Time", "GMT Standard Time"
@@ -37,5 +46,7 @@ namespace StickyEdge
     {
         public List<NoteData> Notes { get; set; } = new();
         public ClockData Clock { get; set; } = new();
+        public WidgetData Stopwatch { get; set; } = new();
+        public TimerData Timer { get; set; } = new();
     }
 }

@@ -47,5 +47,92 @@ namespace StickyEdge.Tests
             sw.Reset();
             Assert.Equal(TimeSpan.Zero, sw.Elapsed);
         }
+
+        [Fact]
+        public void Timer_Remaining_CountsDown()
+        {
+            long ticks = 0;
+            var timer = new TimerModel(() => ticks, 10);
+            timer.SetDuration(TimeSpan.FromSeconds(5));
+            timer.Start();
+
+            ticks = 20;
+
+            Assert.Equal(TimeSpan.FromSeconds(3), timer.Remaining);
+            Assert.True(timer.Running);
+        }
+
+        [Fact]
+        public void Timer_Pause_FreezesRemaining()
+        {
+            long ticks = 0;
+            var timer = new TimerModel(() => ticks, 10);
+            timer.SetDuration(TimeSpan.FromSeconds(5));
+            timer.Start();
+            ticks = 20;
+            timer.Pause();
+            ticks = 40;
+
+            Assert.Equal(TimeSpan.FromSeconds(3), timer.Remaining);
+            Assert.False(timer.Running);
+        }
+
+        [Fact]
+        public void Timer_Finished_WhenRemainingZero_AndStaysZero()
+        {
+            long ticks = 0;
+            var timer = new TimerModel(() => ticks, 10);
+            timer.SetDuration(TimeSpan.FromSeconds(2));
+            timer.Start();
+            ticks = 25;
+
+            Assert.True(timer.Finished);
+            Assert.Equal(TimeSpan.Zero, timer.Remaining);
+            Assert.False(timer.Running);
+            ticks = 100;
+            Assert.Equal(TimeSpan.Zero, timer.Remaining);
+        }
+
+        [Fact]
+        public void Timer_Reset_RestoresDuration()
+        {
+            long ticks = 0;
+            var timer = new TimerModel(() => ticks, 10);
+            timer.SetDuration(TimeSpan.FromSeconds(5));
+            timer.Start();
+            ticks = 20;
+            timer.Reset();
+
+            Assert.Equal(TimeSpan.FromSeconds(5), timer.Remaining);
+            Assert.False(timer.Running);
+            Assert.False(timer.Finished);
+        }
+
+        [Fact]
+        public void Timer_SetDuration_WhileRunning_RestartsFromNewDuration()
+        {
+            long ticks = 0;
+            var timer = new TimerModel(() => ticks, 10);
+            timer.SetDuration(TimeSpan.FromSeconds(5));
+            timer.Start();
+            ticks = 20;
+            timer.SetDuration(TimeSpan.FromSeconds(8));
+            ticks = 30;
+
+            Assert.Equal(TimeSpan.FromSeconds(7), timer.Remaining);
+            Assert.True(timer.Running);
+        }
+
+        [Fact]
+        public void Timer_Remaining_NeverNegative()
+        {
+            long ticks = 0;
+            var timer = new TimerModel(() => ticks, 10);
+            timer.SetDuration(TimeSpan.FromSeconds(1));
+            timer.Start();
+            ticks = 1000;
+
+            Assert.Equal(TimeSpan.Zero, timer.Remaining);
+        }
     }
 }
