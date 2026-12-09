@@ -6,7 +6,7 @@
             <Button x:Name="PinButton" DockPanel.Dock="Right" Content="📌" ToolTip="고정" AutomationProperties.Name="고정" Style="{StaticResource HeaderButton}" />
             <TextBlock Style="{StaticResource HeaderGrip}" /><TextBlock Text="세계 시계" Style="{StaticResource HeaderTitle}" />
         </DockPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="12,6,10,6"><Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="6,0,0,0" Focusable="False" /><ComboBox x:Name="AddCombo" DisplayMemberPath="DisplayName" MaxDropDownHeight="300" AutomationProperties.Name="시간대 추가" /></DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="12,6,10,6"><Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="6,0,0,0" Focusable="False" /><ComboBox x:Name="AddCombo" IsEditable="True" IsTextSearchEnabled="False" MaxDropDownHeight="300" AutomationProperties.Name="도시 검색 및 추가" /></DockPanel>
         <StackPanel x:Name="ZonesHost" Margin="12,6,6,0" />
     </DockPanel>
 </local:EdgeWindow>

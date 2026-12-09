@@ -14,6 +14,7 @@ namespace StickyEdge
         private readonly ClockData _data;
         private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(50) };
         private readonly List<(TimeZoneInfo Zone, TextBlock Time)> _rows = new();
+        private readonly List<object> _choices = new();
 
         public ClockWindow(ClockData data) : base(ClockWidth, data.Y)
         {
@@ -23,22 +24,43 @@ namespace StickyEdge
             CloseButton.Click += (_, _) => App.SetWidgetEnabled("clock", false);
             foreach (var id in _data.ZoneIds) { var zone = WorldClock.Find(id); if (zone != null) AddRow(zone); }
             RefreshChoices();
-            AddButton.Click += (_, _) => { if (AddCombo.SelectedItem is not TimeZoneInfo zone || _data.ZoneIds.Contains(zone.Id)) return; _data.ZoneIds.Add(zone.Id); AddRow(zone); RefreshChoices(); App.SaveSoon(); };
-            AddCombo.DropDownClosed += (_, _) => HideSoon(); _tick.Tick += (_, _) => Refresh(); _tick.Start(); Closed += (_, _) => _tick.Stop(); Refresh();
+            AddButton.Click += (_, _) => AddSelected();
+            AddCombo.DropDownClosed += (_, _) => HideSoon(); AddCombo.Loaded += (_, _) => { if (AddCombo.Template.FindName("PART_EditableTextBox", AddCombo) is TextBox input) input.TextChanged += (_, _) => RefreshChoices(); };
+            _tick.Tick += (_, _) => Refresh(); _tick.Start(); Closed += (_, _) => _tick.Stop(); Refresh();
         }
         protected override bool KeepShown => AddCombo.IsDropDownOpen;
         private void AddRow(TimeZoneInfo zone)
         {
             var remove = new Button { Content = "×", Style = (Style)FindResource("HeaderButton"), Margin = new Thickness(4, 0, 0, 0), ToolTip = "삭제" };
-            var name = KnownNames.TryGetValue(zone.Id, out var n) ? n : zone.DisplayName;
+            var storedEntry = _data.ZoneIds.FirstOrDefault(z => ZoneEntry.Parse(z).ZoneId == zone.Id);
+            var savedLabel = storedEntry == null ? null : ZoneEntry.Parse(storedEntry).Label;
+            var name = savedLabel ?? (KnownNames.TryGetValue(zone.Id, out var n) ? n : zone.DisplayName);
             System.Windows.Automation.AutomationProperties.SetName(remove, name + " 삭제");
             var time = new TextBlock { FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"), FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
             var label = new TextBlock { Text = name, ToolTip = zone.DisplayName, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) }; DockPanel.SetDock(remove, Dock.Right); DockPanel.SetDock(time, Dock.Right);
-            row.Children.Add(remove); row.Children.Add(time); row.Children.Add(label); ZonesHost.Children.Add(row); var entry = (zone, time); _rows.Add(entry);
-            remove.Click += (_, _) => { _data.ZoneIds.Remove(zone.Id); _rows.Remove(entry); ZonesHost.Children.Remove(row); RefreshChoices(); App.SaveSoon(); };
+            row.Children.Add(remove); row.Children.Add(time); row.Children.Add(label); ZonesHost.Children.Add(row); var rowEntry = (zone, time); _rows.Add(rowEntry);
+            remove.Click += (_, _) => { var stored = _data.ZoneIds.FirstOrDefault(z => ZoneEntry.Parse(z).ZoneId == zone.Id); if (stored != null) _data.ZoneIds.Remove(stored); _rows.Remove(rowEntry); ZonesHost.Children.Remove(row); RefreshChoices(); App.SaveSoon(); };
         }
-        private void RefreshChoices() => AddCombo.ItemsSource = TimeZoneInfo.GetSystemTimeZones().Where(z => !_data.ZoneIds.Contains(z.Id)).ToList();
+        private void AddSelected()
+        {
+            if (AddCombo.SelectedItem is City city) { AddZone(city.ZoneId, city.Korean); return; }
+            if (AddCombo.SelectedItem is TimeZoneInfo zone) AddZone(zone.Id, null);
+        }
+        private void AddZone(string zoneId, string? label)
+        {
+            if (_data.ZoneIds.Any(z => ZoneEntry.Parse(z).ZoneId == zoneId)) return;
+            var zone = WorldClock.Find(zoneId); if (zone == null) return;
+            _data.ZoneIds.Add(ZoneEntry.Format(zoneId, label)); AddRow(zone); RefreshChoices(); App.SaveSoon();
+        }
+        private void RefreshChoices()
+        {
+            var query = AddCombo.Text ?? ""; _choices.Clear();
+            foreach (var city in CityCatalog.Search(query).Where(c => !_data.ZoneIds.Any(z => ZoneEntry.Parse(z).ZoneId == c.ZoneId))) _choices.Add(city);
+            foreach (var zone in TimeZoneInfo.GetSystemTimeZones().Where(z => !_data.ZoneIds.Any(e => ZoneEntry.Parse(e).ZoneId == z.Id) && z.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) && !_choices.OfType<City>().Any(c => c.ZoneId == z.Id))) _choices.Add(zone);
+            AddCombo.ItemsSource = _choices;
+            AddCombo.DisplayMemberPath = "DisplayName";
+        }
         private void Refresh()
         {
             var utc = DateTime.UtcNow; var today = DateTime.Now.Date;
