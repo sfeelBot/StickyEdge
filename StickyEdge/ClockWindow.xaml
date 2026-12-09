@@ -16,7 +16,7 @@
         <SolidColorBrush x:Key="HoverFill" Color="#1FFFFFFF" />
         <SolidColorBrush x:Key="PressedFill" Color="#33FFFFFF" />
         <SolidColorBrush x:Key="ControlFill" Color="#14FFFFFF" />
-        <SolidColorBrush x:Key="ControlBorder" Color="#59FFFFFF" />
+        <SolidColorBrush x:Key="ControlBorder" Color="#66FFFFFF" />
         <SolidColorBrush x:Key="PopupFill" Color="#2A2F37" />
         <SolidColorBrush x:Key="FocusRingBrush" Color="#4CC2FF" />
         <SolidColorBrush x:Key="AccentBrush" Color="#4CC2FF" />
