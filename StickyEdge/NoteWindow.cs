@@ -20,7 +20,7 @@ namespace StickyEdge
         public static int IndexOf(string color) => Math.Max(0, Array.IndexOf(All, color));
     }
 
-    // Shared chrome for note windows: color, pin, delete, drag, persistence of Y/Pinned.
+    // Shared chrome for note windows: color, pin, delete, drag, persistence of position.
     public abstract class NoteWindow : EdgeWindow
     {
         public const double NoteWidth = 260;
@@ -28,7 +28,7 @@ namespace StickyEdge
 
         protected NoteData Note { get; }
 
-        protected NoteWindow(NoteData note) : base(NoteWidth, note.Y)
+        protected NoteWindow(NoteData note) : base(NoteWidth, note.X, note.Y, note.Side)
         {
             Note = note;
             Note.Color = NoteColors.All[NoteColors.IndexOf(note.Color)];
@@ -38,6 +38,8 @@ namespace StickyEdge
             LayoutChanged += (_, _) =>
             {
                 Note.Y = Y;
+                Note.X = X;
+                Note.Side = Side;
                 Note.Pinned = Pinned;
                 Note.Opacity = WindowOpacity;
                 App.SaveSoon();

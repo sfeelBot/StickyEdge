@@ -144,6 +144,8 @@ namespace StickyEdge
                 Kind = kind,
                 Color = NoteColors.All[_state.Notes.Count % NoteColors.All.Length],
                 Y = FreeY(),
+                X = 0,
+                Side = EdgeSide.Right,
                 Pinned = true // opens slid out and stays so the user sees what was just created
             };
             _state.Notes.Add(note);
@@ -168,7 +170,7 @@ namespace StickyEdge
             if (data.Enabled == on) return;
             if (on)
             {
-                data.Y = FreeY(); data.Enabled = true;
+                data.Y = FreeY(); data.X = 0; data.Side = EdgeSide.Right; data.Enabled = true;
                 if (kind == "clock") ShowClock(); else if (kind == "stopwatch") ShowStopwatch(); else ShowTimer();
             }
             else

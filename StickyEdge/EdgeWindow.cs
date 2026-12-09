@@ -33,10 +33,13 @@ namespace StickyEdge
         private readonly EdgeLogic _logic = new EdgeLogic();
         private readonly DispatcherTimer _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HideDelayMs) };
         private readonly TranslateTransform _slide = new TranslateTransform();
+        private readonly TranslateTransform _bodySlide = new TranslateTransform();
         private readonly Grid _root = new Grid();
         private readonly ContentPresenter _body = new ContentPresenter();
         private readonly double _panelWidth;
-        private double _dragOffset;
+        private double _dragOffsetX, _dragOffsetY;
+        private EdgeSide _side;
+        private double _freeLeft;
         private ButtonBase? _pinButton, _opacityButton;
         private readonly Border _grip;
         private readonly ScaleTransform _gripScale = new ScaleTransform();
@@ -48,13 +51,16 @@ namespace StickyEdge
         public FrameworkElement Panel { get; }
         public bool Pinned => _logic.Mode == EdgeMode.Pinned;
         public double Y => Top;
+        public double X => Left;
+        public EdgeSide Side => _side;
 
         // Raised when Y or Pinned changes (for persistence).
         public event EventHandler? LayoutChanged;
 
-        protected EdgeWindow(double width, double y)
+        protected EdgeWindow(double width, double x, double y, EdgeSide side = EdgeSide.Right)
         {
             _panelWidth = width;
+            _side = side;
             AllowsTransparency = true;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -65,8 +71,10 @@ namespace StickyEdge
             SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.Manual;
             Width = width;
-            Left = SystemParameters.WorkArea.Right - width;
-            Top = Math.Max(SystemParameters.WorkArea.Top, Math.Min(y, SystemParameters.WorkArea.Bottom - StripWidth));
+            var wa = SystemParameters.WorkArea;
+            Left = x == 0 ? (side == EdgeSide.Right ? wa.Right - width : wa.Left) : EdgeGeometry.ClampX(x, wa, width);
+            _freeLeft = Left;
+            Top = EdgeGeometry.ClampY(y, wa, StripHeight);
 
             SetResourceReference(FontFamilyProperty, "UiFont");
             SetResourceReference(FontSizeProperty, "FontSizeBody");
@@ -98,7 +106,7 @@ namespace StickyEdge
             // rows as the strip instead of ending 1px short at the top and bottom.
             var bodyEdge = new Border { Child = _body, BorderThickness = new Thickness(0, 1, 0, 1) };
             bodyEdge.SetResourceReference(Border.BorderBrushProperty, "PanelEdgeBrush");
-            var bodyBox = new Border { Child = bodyEdge };
+            var bodyBox = new Border { Child = bodyEdge, RenderTransform = _bodySlide };
             bodyBox.SetResourceReference(Border.BackgroundProperty, "PanelBackground");
             // Round the body's bottom-left corner only where nothing is beside it. A short body (empty
             // checklist) ends level with the 100 DIP strip; a full radius there cut a notch next to the
@@ -117,7 +125,7 @@ namespace StickyEdge
             _root.Children.Add(panel);
             UpdatePinLook();
             Content = _root;
-            _slide.X = width - StripWidth;
+            _slide.X = side == EdgeSide.Right ? width - StripWidth : 0;
 
             MouseEnter += (_, _) => { _hideTimer.Stop(); _logic.PointerEnter(); Apply(); };
             MouseLeave += (_, _) => { _logic.PointerLeave(); _hideTimer.Stop(); _hideTimer.Start(); };
@@ -158,7 +166,9 @@ namespace StickyEdge
 
         private void Redock()
         {
-            Left = SystemParameters.WorkArea.Right - _panelWidth;
+            var wa = SystemParameters.WorkArea;
+            if (_logic.Mode == EdgeMode.Hidden) Left = _side == EdgeSide.Right ? wa.Right - _panelWidth : wa.Left;
+            else Left = EdgeGeometry.ClampX(_freeLeft, wa, _panelWidth);
             Top = ClampTop(Top);
         }
 
@@ -225,24 +235,37 @@ namespace StickyEdge
             UpdatePinLook();
         }
 
-        // Dragging this element moves the window vertically only, clamped to WorkArea.
+        // Dragging moves the free-position panel in both axes and snaps near either edge.
         protected void AttachDragHandle(UIElement handle)
         {
             handle.MouseLeftButtonDown += (_, e) =>
             {
-                _dragOffset = e.GetPosition(this).Y;
+                _dragOffsetX = e.GetPosition(this).X; _dragOffsetY = e.GetPosition(this).Y;
                 handle.CaptureMouse();
                 e.Handled = true;
             };
             handle.MouseMove += (_, e) =>
             {
                 if (!handle.IsMouseCaptured) return;
-                Top = ClampTop(Top + e.GetPosition(this).Y - _dragOffset);
+                var p = e.GetPosition(this);
+                var wa = SystemParameters.WorkArea;
+                Left = EdgeGeometry.ClampX(Left + p.X - _dragOffsetX, wa, _panelWidth);
+                Top = EdgeGeometry.ClampY(Top + p.Y - _dragOffsetY, wa, ActualHeight);
             };
             handle.MouseLeftButtonUp += (_, e) =>
             {
                 if (!handle.IsMouseCaptured) return;
                 handle.ReleaseMouseCapture();
+                var wa = SystemParameters.WorkArea;
+                var x = Left;
+                if (EdgeGeometry.TrySnap(ref x, wa, _panelWidth))
+                {
+                    Left = x;
+                    _side = x <= wa.Left ? EdgeSide.Left : EdgeSide.Right;
+                    _slide.X = 0;
+                    _bodySlide.X = 0;
+                }
+                _freeLeft = Left;
                 RaiseLayoutChanged();
             };
         }
@@ -250,7 +273,7 @@ namespace StickyEdge
         private double ClampTop(double top)
         {
             var wa = SystemParameters.WorkArea;
-            return Math.Max(wa.Top, Math.Min(top, wa.Bottom - ActualHeight));
+            return EdgeGeometry.ClampY(top, wa, Math.Max(ActualHeight, StripHeight));
         }
 
         private void Apply()
@@ -258,8 +281,16 @@ namespace StickyEdge
             // BeginAnimation replaces any running slide starting from the current X, so a pointer
             // re-entering mid-hide slides back out from where the panel is.
             bool hide = _logic.Mode == EdgeMode.Hidden;
-            _slide.BeginAnimation(TranslateTransform.XProperty,
-                hide ? Ease(_panelWidth - StripWidth, HideMs, EaseIn) : Ease(0, ShowMs));
+            if (_side == EdgeSide.Right)
+            {
+                _slide.BeginAnimation(TranslateTransform.XProperty,
+                    hide ? Ease(_panelWidth - StripWidth, HideMs, EaseIn) : Ease(0, ShowMs));
+            }
+            else
+            {
+                _bodySlide.BeginAnimation(TranslateTransform.XProperty,
+                    hide ? Ease(-_panelWidth, HideMs, EaseIn) : Ease(0, ShowMs));
+            }
             UpdatePinLook();
         }
 

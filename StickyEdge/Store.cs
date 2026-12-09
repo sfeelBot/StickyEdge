@@ -37,6 +37,8 @@ namespace StickyEdge
                     n.Opacity = ClampOpacity(n.Opacity);
                     n.FontSize = ClampFontSize(n.FontSize);
                 }
+                // X was added after the original right-edge-only format. Zero is the
+                // missing-field sentinel; EdgeWindow derives the old right-edge position.
                 s.Clock.Opacity = ClampOpacity(s.Clock.Opacity);
                 s.Stopwatch.Opacity = ClampOpacity(s.Stopwatch.Opacity);
                 s.Timer.Opacity = ClampOpacity(s.Timer.Opacity);

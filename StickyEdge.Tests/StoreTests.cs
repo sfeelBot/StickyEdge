@@ -159,6 +159,17 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void OldRecordsDefaultToRightAndMissingX()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"Notes\":[{\"Id\":\"old\",\"Y\":10}],\"Clock\":{\"Y\":20}}");
+            var r = new Store(P).Load();
+            Assert.Equal(0, r.Notes[0].X);
+            Assert.Equal(EdgeSide.Right, r.Notes[0].Side);
+            Assert.Equal(EdgeSide.Right, r.Clock.Side);
+        }
+
+        [Fact]
         public void RoundTrip_KeepsWidgetState()
         {
             var s = new AppState

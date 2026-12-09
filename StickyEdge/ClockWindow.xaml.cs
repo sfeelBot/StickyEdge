@@ -16,10 +16,10 @@ namespace StickyEdge
         private readonly List<(TimeZoneInfo Zone, TextBlock Time)> _rows = new();
         private readonly List<object> _choices = new();
 
-        public ClockWindow(ClockData data) : base(ClockWidth, data.Y)
+        public ClockWindow(ClockData data) : base(ClockWidth, data.X, data.Y, data.Side)
         {
             InitializeComponent(); _data = data; if (data.Pinned) TogglePin(); WindowOpacity = data.Opacity;
-            LayoutChanged += (_, _) => { _data.Y = Y; _data.Pinned = Pinned; _data.Opacity = WindowOpacity; App.SaveSoon(); };
+            LayoutChanged += (_, _) => { _data.X = X; _data.Y = Y; _data.Side = Side; _data.Pinned = Pinned; _data.Opacity = WindowOpacity; App.SaveSoon(); };
             AttachDragHandle(Header); AttachPinButton(PinButton); AttachOpacityButton(OpacityButton);
             CloseButton.Click += (_, _) => App.SetWidgetEnabled("clock", false);
             foreach (var id in _data.ZoneIds) { var zone = WorldClock.Find(id); if (zone != null) AddRow(zone); }

@@ -2,6 +2,8 @@ using System.Collections.Generic;
 
 namespace StickyEdge
 {
+    public enum EdgeSide { Left, Right }
+
     public class CheckItem
     {
         public string Text { get; set; } = "";
@@ -16,6 +18,8 @@ namespace StickyEdge
         public List<CheckItem> Items { get; set; } = new();
         public string Color { get; set; } = "";
         public double Y { get; set; }
+        public double X { get; set; }
+        public EdgeSide Side { get; set; } = EdgeSide.Right;
         public bool Pinned { get; set; }
         public string Title { get; set; } = "";
         public double Opacity { get; set; } = 1.0; // whole window, strip included; Store clamps to 0.4..1.0
@@ -27,6 +31,8 @@ namespace StickyEdge
     {
         public bool Enabled { get; set; }
         public double Y { get; set; } = 40;
+        public double X { get; set; }
+        public EdgeSide Side { get; set; } = EdgeSide.Right;
         public bool Pinned { get; set; }
         public double Opacity { get; set; } = 1.0;
     }

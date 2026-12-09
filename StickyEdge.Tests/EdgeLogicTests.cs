@@ -1,5 +1,6 @@
 using StickyEdge;
 using Xunit;
+using System.Windows;
 
 namespace StickyEdge.Tests
 {
@@ -11,6 +12,26 @@ namespace StickyEdge.Tests
             var e = new EdgeLogic();
             e.PointerEnter();
             Assert.Equal(EdgeMode.Shown, e.Mode);
+        }
+
+        [Fact]
+        public void GeometrySnapsOnlyWithinFortyDip()
+        {
+            var wa = new Rect(0, 0, 1000, 800);
+            var x = 35d;
+            Assert.True(EdgeGeometry.TrySnap(ref x, wa, 200));
+            Assert.Equal(0, x);
+            x = 41;
+            Assert.False(EdgeGeometry.TrySnap(ref x, wa, 200));
+        }
+
+        [Fact]
+        public void GeometryClampsAndChoosesNearestSide()
+        {
+            var wa = new Rect(10, 20, 1000, 700);
+            Assert.Equal(10, EdgeGeometry.ClampX(-50, wa, 200));
+            Assert.Equal(EdgeSide.Left, EdgeGeometry.NearestSide(20, wa, 200));
+            Assert.Equal(EdgeSide.Right, EdgeGeometry.NearestSide(700, wa, 200));
         }
 
         [Fact]
