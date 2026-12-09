@@ -30,19 +30,25 @@ namespace StickyEdge
             Note = note;
             Note.Color = NoteColors.All[NoteColors.IndexOf(note.Color)];
             ApplyColor();
+            WindowOpacity = note.Opacity;
             if (note.Pinned) TogglePin();
             LayoutChanged += (_, _) =>
             {
                 Note.Y = Y;
                 Note.Pinned = Pinned;
+                Note.Opacity = WindowOpacity;
                 App.SaveSoon();
             };
         }
 
-        protected void WireHeader(FrameworkElement header, Button pin, Button color, Button delete)
+        // The title box takes its own clicks, so a drag never starts from it; its focus keeps the note shown.
+        protected void WireHeader(FrameworkElement header, TextBox title, Button pin, Button color, Button opacity, Button delete)
         {
             AttachDragHandle(header);
             AttachPinButton(pin);
+            AttachOpacityButton(opacity);
+            title.Text = Note.Title;
+            title.TextChanged += (_, _) => { Note.Title = title.Text; App.SaveSoon(); };
             color.Click += (_, _) =>
             {
                 Note.Color = NoteColors.All[(NoteColors.IndexOf(Note.Color) + 1) % NoteColors.All.Length];

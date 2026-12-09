@@ -10,10 +10,13 @@
                     Content="&#xE74D;" ToolTip="삭제" AutomationProperties.Name="삭제" />
             <Button x:Name="ColorButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
                     Content="&#xE790;" ToolTip="색 바꾸기" AutomationProperties.Name="색" />
+            <Button x:Name="OpacityButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="&#xE793;" AutomationProperties.Name="투명도" />
             <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
                     Content="&#xE718;" ToolTip="고정" AutomationProperties.Name="고정" />
             <TextBlock Style="{StaticResource HeaderGrip}" />
-            <Border />
+            <TextBox x:Name="TitleBox" Style="{StaticResource HeaderTitleBox}" Tag="제목"
+                     AutomationProperties.Name="제목" />
         </DockPanel>
         <TextBox x:Name="NewItem" DockPanel.Dock="Bottom" Margin="10,6,10,10" Tag="항목 추가 (Enter)"
                  ToolTip="Enter로 항목 추가" AutomationProperties.Name="새 항목" />

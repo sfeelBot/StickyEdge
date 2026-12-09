@@ -74,6 +74,48 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void Load_OldNoteWithoutTitleOrOpacity_UsesDefaults()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"Notes\":[{\"Id\":\"x\",\"Kind\":\"text\",\"Text\":\"hi\",\"Y\":40,\"Pinned\":true}]," +
+                                 "\"Clock\":{\"Y\":10,\"Pinned\":true,\"Enabled\":true,\"ZoneIds\":[\"UTC\"]}}");
+            var r = new Store(P).Load();
+            var n = Assert.Single(r.Notes);
+            Assert.Equal("", n.Title);
+            Assert.Equal(1.0, n.Opacity);
+            Assert.Equal("hi", n.Text); Assert.True(n.Pinned);
+            Assert.Equal(1.0, r.Clock.Opacity);
+            Assert.True(r.Clock.Enabled); Assert.Equal(10, r.Clock.Y);
+        }
+
+        [Fact]
+        public void RoundTrip_KeepsTitleAndOpacity()
+        {
+            var s = new AppState();
+            s.Notes.Add(new NoteData { Id = "n1", Title = "장보기", Opacity = 0.55 });
+            s.Clock.Opacity = 0.7;
+            new Store(P).Save(s);
+            var r = new Store(P).Load();
+            Assert.Equal("장보기", r.Notes[0].Title);
+            Assert.Equal(0.55, r.Notes[0].Opacity);
+            Assert.Equal(0.7, r.Clock.Opacity);
+        }
+
+        [Fact]
+        public void Load_NullTitleAndOutOfRangeOpacity_AreRepaired()
+        {
+            // Opacity 0 would make the layered window invisible and click-through: unrecoverable.
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"Notes\":[{\"Id\":\"a\",\"Title\":null,\"Opacity\":0},{\"Id\":\"b\",\"Opacity\":5}]," +
+                                 "\"Clock\":{\"Opacity\":-1}}");
+            var r = new Store(P).Load();
+            Assert.Equal("", r.Notes[0].Title);
+            Assert.Equal(0.4, r.Notes[0].Opacity);
+            Assert.Equal(1.0, r.Notes[1].Opacity);
+            Assert.Equal(0.4, r.Clock.Opacity);
+        }
+
+        [Fact]
         public void Store_Load_DropsNullEntries()
         {
             Directory.CreateDirectory(_dir);

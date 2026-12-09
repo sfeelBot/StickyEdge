@@ -20,7 +20,7 @@ namespace StickyEdge
                 e.Handled = true;
                 App.SaveSoon();
             };
-            WireHeader(Header, PinButton, ColorButton, DeleteButton);
+            WireHeader(Header, TitleBox, PinButton, ColorButton, OpacityButton, DeleteButton);
         }
 
         private void AddRow(CheckItem item)

@@ -198,6 +198,21 @@
         </Setter>
     </Style>
 
+    <!-- Note title in the header: one line, no box until focused (ring), "제목" placeholder via Tag.
+         Fills the space left of the buttons, so long text is clipped and never pushes them. -->
+    <Style x:Key="HeaderTitleBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="2,4" />
+        <Setter Property="Margin" Value="0,0,4,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="AcceptsReturn" Value="False" />
+        <Setter Property="MaxLength" Value="100" />
+    </Style>
+
     <!-- Borderless note body: the note itself is the surface; the caret shows focus. -->
     <Style x:Key="NoteBody" TargetType="TextBox">
         <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />

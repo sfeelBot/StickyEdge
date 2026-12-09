@@ -17,24 +17,33 @@ namespace StickyEdge
         public const double StripWidth = 12;
         public const double StripHeight = 100;
 
+        // Auto-hide timing: wait after the pointer leaves, then slide in fast (ease-in);
+        // showing keeps the slower ease-out. Re-entering mid-hide reverses from the current position.
+        private const int HideDelayMs = 120;
+        private const double HideMs = 150, ShowMs = 250, StateMs = 150;
+        private const double BodyRadius = 8;
+
+        // Window opacity steps (whole window, strip included); the opacity button cycles through them.
+        private static readonly double[] OpacitySteps = { 1.0, 0.85, 0.7, 0.55, 0.4 };
+
         // Set before Application.Shutdown (tray exit, session end, crash) so OnClosing lets windows go.
         public static bool AppExiting { get; set; }
         private bool _allowClose;
 
         private readonly EdgeLogic _logic = new EdgeLogic();
-        private readonly DispatcherTimer _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        private readonly DispatcherTimer _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HideDelayMs) };
         private readonly TranslateTransform _slide = new TranslateTransform();
         private readonly Grid _root = new Grid();
         private readonly ContentPresenter _body = new ContentPresenter();
         private readonly double _panelWidth;
         private double _dragOffset;
-        private ButtonBase? _pinButton;
+        private ButtonBase? _pinButton, _opacityButton;
         private readonly Border _grip;
         private readonly ScaleTransform _gripScale = new ScaleTransform();
 
-        // Motion tokens (ecc:motion-foundations): slide uses the "smooth" ease-out curve.
+        // Motion tokens (ecc:motion-foundations): show uses the "smooth" ease-out curve, hide an ease-in.
         private static readonly KeySpline SmoothOut = new KeySpline(0.22, 1, 0.36, 1);
-        private const double SlideMs = 250, StateMs = 150;
+        private static readonly KeySpline EaseIn = new KeySpline(0.4, 0, 1, 1);
 
         public FrameworkElement Panel { get; }
         public bool Pinned => _logic.Mode == EdgeMode.Pinned;
@@ -85,9 +94,21 @@ namespace StickyEdge
             DockPanel.SetDock(strip, Dock.Left);
             // Background and edge paint the body only, never the strip column.
             // No DropShadowEffect: in a layered window its pixels would widen the hit-testable strip.
-            var bodyBox = new Border { Child = _body, BorderThickness = new Thickness(0, 1, 0, 1), CornerRadius = new CornerRadius(0, 0, 0, 8) };
+            // The edge is drawn over the fill (inner Border), so the body's colored area spans the same
+            // rows as the strip instead of ending 1px short at the top and bottom.
+            var bodyEdge = new Border { Child = _body, BorderThickness = new Thickness(0, 1, 0, 1) };
+            bodyEdge.SetResourceReference(Border.BorderBrushProperty, "PanelEdgeBrush");
+            var bodyBox = new Border { Child = bodyEdge };
             bodyBox.SetResourceReference(Border.BackgroundProperty, "PanelBackground");
-            bodyBox.SetResourceReference(Border.BorderBrushProperty, "PanelEdgeBrush");
+            // Round the body's bottom-left corner only where nothing is beside it. A short body (empty
+            // checklist) ends level with the 100 DIP strip; a full radius there cut a notch next to the
+            // strip and left the strip's square corner sticking out below the body.
+            bodyBox.SizeChanged += (_, e) =>
+            {
+                var r = new CornerRadius(0, 0, 0, Math.Clamp(e.NewSize.Height - StripHeight, 0, BodyRadius));
+                bodyBox.CornerRadius = r;
+                bodyEdge.CornerRadius = r;
+            };
             var panel = new DockPanel { RenderTransform = _slide };
             panel.Children.Add(strip);
             panel.Children.Add(bodyBox);
@@ -237,18 +258,46 @@ namespace StickyEdge
 
         private void Apply()
         {
-            double to = _logic.Mode == EdgeMode.Hidden ? _panelWidth - StripWidth : 0;
-            _slide.BeginAnimation(TranslateTransform.XProperty, Ease(to, SlideMs));
+            // BeginAnimation replaces any running slide starting from the current X, so a pointer
+            // re-entering mid-hide slides back out from where the panel is.
+            bool hide = _logic.Mode == EdgeMode.Hidden;
+            _slide.BeginAnimation(TranslateTransform.XProperty,
+                hide ? Ease(_panelWidth - StripWidth, HideMs, EaseIn) : Ease(0, ShowMs));
             UpdatePinLook();
         }
 
         // Windows "Show animations" off = reduced motion: jump instead of sliding.
-        private static AnimationTimeline Ease(double to, double ms)
+        private static AnimationTimeline Ease(double to, double ms, KeySpline? curve = null)
         {
             var d = TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? ms : 0);
             var anim = new DoubleAnimationUsingKeyFrames();
-            anim.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(d), SmoothOut));
+            anim.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(d), curve ?? SmoothOut));
             return anim;
+        }
+
+        // One value for the whole layered window, strip included (never 0: alpha 0 is click-through).
+        public double WindowOpacity
+        {
+            get => Opacity;
+            set
+            {
+                Opacity = Store.ClampOpacity(value);
+                if (_opacityButton != null) _opacityButton.ToolTip = $"투명도 {Math.Round(Opacity * 100)}%";
+            }
+        }
+
+        // Each click steps 100 -> 85 -> 70 -> 55 -> 40 -> 100% and raises LayoutChanged (persistence).
+        protected void AttachOpacityButton(ButtonBase button)
+        {
+            _opacityButton = button;
+            button.Click += (_, _) =>
+            {
+                double next = 1.0;
+                foreach (var s in OpacitySteps) if (s < Opacity - 0.001) { next = s; break; }
+                WindowOpacity = next;
+                RaiseLayoutChanged();
+            };
+            WindowOpacity = Opacity;
         }
 
         // Pin state: filled vs outline pin glyph, and the strip grip grows and brightens.

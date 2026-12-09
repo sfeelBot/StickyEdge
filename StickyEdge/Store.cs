@@ -27,7 +27,14 @@ namespace StickyEdge
                 // ... and so do null array entries ([null] would crash window creation)
                 s.Notes.RemoveAll(n => n == null);
                 s.Clock.ZoneIds.RemoveAll(z => z == null);
-                foreach (var n in s.Notes) { n.Items ??= new(); n.Items.RemoveAll(i => i == null); }
+                foreach (var n in s.Notes)
+                {
+                    n.Items ??= new();
+                    n.Items.RemoveAll(i => i == null);
+                    n.Title ??= "";
+                    n.Opacity = ClampOpacity(n.Opacity);
+                }
+                s.Clock.Opacity = ClampOpacity(s.Clock.Opacity);
                 return s;
             }
             catch (JsonException)
@@ -36,6 +43,9 @@ namespace StickyEdge
                 return new AppState();
             }
         }
+
+        // A hand-edited 0 would make a layered window invisible and click-through, so unrecoverable.
+        public static double ClampOpacity(double o) => double.IsNaN(o) ? 1.0 : Math.Clamp(o, 0.4, 1.0);
 
         public void Save(AppState s)
         {

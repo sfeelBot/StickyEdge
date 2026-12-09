@@ -17,12 +17,15 @@ namespace StickyEdge
         public string Color { get; set; } = "";
         public double Y { get; set; }
         public bool Pinned { get; set; }
+        public string Title { get; set; } = "";
+        public double Opacity { get; set; } = 1.0; // whole window, strip included; Store clamps to 0.4..1.0
     }
 
     public class ClockData
     {
         public double Y { get; set; } = 40;
         public bool Pinned { get; set; }
+        public double Opacity { get; set; } = 1.0;
         public bool Enabled { get; set; }
         public List<string> ZoneIds { get; set; } = new()
         {
