@@ -6,16 +6,17 @@ namespace StickyEdge
     public static class WorldClock
     {
         // Local wall time in zoneId, or null if the zone does not exist on this PC.
-        public static DateTime? Now(string zoneId, DateTime utc)
+        public static DateTime? Now(string? zoneId, DateTime utc)
         {
             var zone = Find(zoneId);
             return zone == null ? null : TimeZoneInfo.ConvertTimeFromUtc(utc, zone);
         }
 
-        public static TimeZoneInfo? Find(string zoneId)
+        public static TimeZoneInfo? Find(string? zoneId)
         {
-            try { return TimeZoneInfo.FindSystemTimeZoneById(zoneId); }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { return null; }
+            // ArgumentException covers null/empty IDs (ArgumentNullException derives from it).
+            try { return TimeZoneInfo.FindSystemTimeZoneById(zoneId!); }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException) { return null; }
         }
     }
 

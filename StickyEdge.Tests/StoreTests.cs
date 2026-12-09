@@ -72,5 +72,16 @@ namespace StickyEdge.Tests
             Assert.NotNull(r.Notes[0].Items);
             Assert.NotNull(r.Clock.ZoneIds);
         }
+
+        [Fact]
+        public void Store_Load_DropsNullEntries()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"Notes\":[null,{\"Id\":\"x\",\"Items\":[null,{\"Text\":\"a\"}]}],\"Clock\":{\"ZoneIds\":[null,\"UTC\"]}}");
+            var r = new Store(P).Load();
+            var n = Assert.Single(r.Notes);
+            Assert.Equal("a", Assert.Single(n.Items).Text);
+            Assert.Equal("UTC", Assert.Single(r.Clock.ZoneIds));
+        }
     }
 }

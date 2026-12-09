@@ -24,7 +24,10 @@ namespace StickyEdge
                 s.Notes ??= new();
                 s.Clock ??= new();
                 s.Clock.ZoneIds ??= new();
-                foreach (var n in s.Notes) n.Items ??= new();
+                // ... and so do null array entries ([null] would crash window creation)
+                s.Notes.RemoveAll(n => n == null);
+                s.Clock.ZoneIds.RemoveAll(z => z == null);
+                foreach (var n in s.Notes) { n.Items ??= new(); n.Items.RemoveAll(i => i == null); }
                 return s;
             }
             catch (JsonException)
@@ -38,7 +41,11 @@ namespace StickyEdge
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
             var tmp = _path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(s, Opts));
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+            {
+                JsonSerializer.Serialize(fs, s, Opts);
+                fs.Flush(true); // fsync before the rename so a power cut cannot leave an empty state.json
+            }
             File.Move(tmp, _path, overwrite: true);
         }
     }

@@ -30,6 +30,13 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void WorldClock_Now_NullOrEmptyId_ReturnsNull()
+        {
+            Assert.Null(WorldClock.Now(null!, Utc(2026, 1, 1, 0)));
+            Assert.Null(WorldClock.Now("", Utc(2026, 1, 1, 0)));
+        }
+
+        [Fact]
         public void Stopwatch_StartStopReset()
         {
             var sw = new StopwatchModel();
