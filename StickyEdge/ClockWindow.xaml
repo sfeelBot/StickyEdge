@@ -4,32 +4,51 @@
                   xmlns:local="clr-namespace:StickyEdge"
                   Title="시계">
     <local:EdgeWindow.Resources>
-        <!-- Dark placeholder look; Task 6 restyles. -->
-        <SolidColorBrush x:Key="StripBrush" Color="#4A90E2" />
-        <SolidColorBrush x:Key="PanelBackground" Color="#262A30" />
+        <!-- Dark translucent theme: overrides the semantic brushes from Theme.xaml.
+             Ink 11.4:1, InkMuted 6.1:1 even when the wallpaper behind is white. -->
+        <SolidColorBrush x:Key="StripBrush" Color="#4CC2FF" />
+        <SolidColorBrush x:Key="StripGripBrush" Color="#1E2228" />
+        <SolidColorBrush x:Key="PanelBackground" Color="#EB1E2228" />
+        <SolidColorBrush x:Key="PanelEdgeBrush" Color="#33FFFFFF" />
+        <SolidColorBrush x:Key="InkBrush" Color="#F2F4F7" />
+        <SolidColorBrush x:Key="InkMutedBrush" Color="#AEB5BF" />
+        <SolidColorBrush x:Key="HeaderFill" Color="#0FFFFFFF" />
+        <SolidColorBrush x:Key="HoverFill" Color="#1FFFFFFF" />
+        <SolidColorBrush x:Key="PressedFill" Color="#33FFFFFF" />
+        <SolidColorBrush x:Key="ControlFill" Color="#14FFFFFF" />
+        <SolidColorBrush x:Key="ControlBorder" Color="#59FFFFFF" />
+        <SolidColorBrush x:Key="PopupFill" Color="#2A2F37" />
+        <SolidColorBrush x:Key="FocusRingBrush" Color="#4CC2FF" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#4CC2FF" />
+        <SolidColorBrush x:Key="OnAccentBrush" Color="#0B1A24" />
+        <SolidColorBrush x:Key="SelectionBrush" Color="#4CC2FF" />
     </local:EdgeWindow.Resources>
-    <DockPanel TextElement.Foreground="#EEEEEE">
-        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="26" Background="#22FFFFFF">
+    <DockPanel>
+        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="{StaticResource HeaderHeight}"
+                   Background="{DynamicResource HeaderFill}">
             <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
-                    Foreground="#EEEEEE" Content="✕" ToolTip="시계 위젯 끄기" AutomationProperties.Name="시계 끄기" />
+                    Content="&#xE711;" ToolTip="시계 위젯 끄기" AutomationProperties.Name="시계 끄기" />
             <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
-                    Content="📌" ToolTip="고정" AutomationProperties.Name="고정" />
-            <TextBlock Text="세계 시계" Margin="8,0" VerticalAlignment="Center" />
+                    Content="&#xE718;" ToolTip="고정" AutomationProperties.Name="고정" />
+            <TextBlock Style="{StaticResource HeaderGrip}" />
+            <TextBlock Text="세계 시계" Style="{StaticResource HeaderTitle}" />
         </DockPanel>
-        <StackPanel DockPanel.Dock="Bottom" Margin="8,4,8,8">
-            <TextBlock x:Name="StopwatchText" Text="00:00.00" FontSize="34" FontFamily="Consolas"
-                       HorizontalAlignment="Center" AutomationProperties.AutomationId="StopwatchText" />
-            <UniformGrid Columns="2" Margin="0,4,0,0">
-                <Button x:Name="StartButton" Content="시작" Margin="0,0,2,0" Focusable="False" />
-                <Button x:Name="ResetButton" Content="초기화" Margin="2,0,0,0" Focusable="False" />
+        <StackPanel DockPanel.Dock="Bottom" Margin="12,6,10,10">
+            <Border Height="1" Background="{DynamicResource PanelEdgeBrush}" Margin="0,0,0,6" />
+            <TextBlock Text="스톱워치" Style="{StaticResource HeaderTitle}" />
+            <TextBlock x:Name="StopwatchText" Text="00:00.00" FontSize="34" FontFamily="{StaticResource MonoFont}"
+                       HorizontalAlignment="Center" Margin="0,2,0,6" AutomationProperties.AutomationId="StopwatchText" />
+            <UniformGrid Columns="2">
+                <Button x:Name="StartButton" Style="{StaticResource AccentButton}" Content="시작" Margin="0,0,4,0"
+                        Focusable="False" />
+                <Button x:Name="ResetButton" Content="초기화" Margin="4,0,0,0" Focusable="False" />
             </UniformGrid>
         </StackPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="8,4">
-            <Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="4,0,0,0" Padding="8,0"
-                    Focusable="False" />
-            <ComboBox x:Name="AddCombo" DisplayMemberPath="DisplayName" MaxDropDownHeight="300"
+        <DockPanel DockPanel.Dock="Bottom" Margin="12,6,10,6">
+            <Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="6,0,0,0" Focusable="False" />
+            <ComboBox x:Name="AddCombo" DisplayMemberPath="DisplayName" MaxDropDownHeight="300" Tag="도시 선택"
                       AutomationProperties.Name="도시 추가" />
         </DockPanel>
-        <StackPanel x:Name="ZonesHost" Margin="8,4,8,0" />
+        <StackPanel x:Name="ZonesHost" Margin="12,6,6,0" />
     </DockPanel>
 </local:EdgeWindow>

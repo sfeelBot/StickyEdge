@@ -7,8 +7,12 @@ namespace StickyEdge
 {
     public static class NoteColors
     {
-        // Pastel placeholders; Task 6 retunes the look.
+        // Stored in state.json by exact string: changing a value remaps existing notes to index 0.
+        // Ink #1F1F1F on these: 14.6 / 11.3 / 13.2 / 12.4 / 12.0 : 1 (WCAG AA needs 4.5).
         public static readonly string[] All = { "#FFF3A6", "#FFC9C9", "#C9F0C9", "#C9E2FF", "#E6D4FF" };
+
+        // Saturated shade of each color for the 12px strip, so strips read on any wallpaper.
+        public static readonly string[] Strips = { "#C99A00", "#D9534F", "#3E9A55", "#3B7DD8", "#8A5CD6" };
 
         // Unknown/empty stored values fall back to the first color instead of throwing.
         public static int IndexOf(string color) => Math.Max(0, Array.IndexOf(All, color));
@@ -20,7 +24,6 @@ namespace StickyEdge
         public const double NoteWidth = 260;
 
         protected NoteData Note { get; }
-        private Button? _pin;
 
         protected NoteWindow(NoteData note) : base(NoteWidth, note.Y)
         {
@@ -32,7 +35,6 @@ namespace StickyEdge
             {
                 Note.Y = Y;
                 Note.Pinned = Pinned;
-                UpdatePinLook();
                 App.SaveSoon();
             };
         }
@@ -40,9 +42,7 @@ namespace StickyEdge
         protected void WireHeader(FrameworkElement header, Button pin, Button color, Button delete)
         {
             AttachDragHandle(header);
-            _pin = pin;
             AttachPinButton(pin);
-            UpdatePinLook();
             color.Click += (_, _) =>
             {
                 Note.Color = NoteColors.All[(NoteColors.IndexOf(Note.Color) + 1) % NoteColors.All.Length];
@@ -60,14 +60,9 @@ namespace StickyEdge
 
         private void ApplyColor()
         {
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Note.Color));
-            Resources["StripBrush"] = brush;
-            Resources["PanelBackground"] = brush;
-        }
-
-        private void UpdatePinLook()
-        {
-            if (_pin != null) _pin.Opacity = Pinned ? 1.0 : 0.4;
+            Resources["PanelBackground"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Note.Color));
+            Resources["StripBrush"] = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString(NoteColors.Strips[NoteColors.IndexOf(Note.Color)]));
         }
     }
 }

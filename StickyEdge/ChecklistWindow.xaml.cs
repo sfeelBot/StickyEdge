@@ -27,13 +27,13 @@ namespace StickyEdge
         {
             var remove = new Button
             {
-                Content = "✕", Style = (Style)FindResource("HeaderButton"), ToolTip = "항목 삭제",
+                Content = "", Style = (Style)FindResource("HeaderButton"), ToolTip = "항목 삭제",
                 VerticalAlignment = VerticalAlignment.Top
             };
             System.Windows.Automation.AutomationProperties.SetName(remove, "항목 삭제");
             var check = new CheckBox
             {
-                Content = new TextBlock { Text = item.Text, TextWrapping = TextWrapping.Wrap },
+                Content = new TextBlock { Text = item.Text, Style = (Style)FindResource("CheckItemText") },
                 IsChecked = item.Done,
                 Focusable = false,
                 VerticalAlignment = VerticalAlignment.Center

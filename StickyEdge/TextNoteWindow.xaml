@@ -4,17 +4,19 @@
                   xmlns:local="clr-namespace:StickyEdge"
                   Title="글 메모">
     <DockPanel>
-        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="26" Background="#22000000">
+        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="{StaticResource HeaderHeight}"
+                   Background="{DynamicResource HeaderFill}">
             <Button x:Name="DeleteButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
-                    Content="✕" ToolTip="삭제" AutomationProperties.Name="삭제" />
+                    Content="&#xE74D;" ToolTip="삭제" AutomationProperties.Name="삭제" />
             <Button x:Name="ColorButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
-                    Content="●" ToolTip="색" AutomationProperties.Name="색" />
+                    Content="&#xE790;" ToolTip="색 바꾸기" AutomationProperties.Name="색" />
             <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
-                    Content="📌" ToolTip="고정" AutomationProperties.Name="고정" />
+                    Content="&#xE718;" ToolTip="고정" AutomationProperties.Name="고정" />
+            <TextBlock Style="{StaticResource HeaderGrip}" />
             <Border />
         </DockPanel>
-        <TextBox x:Name="Body" Height="160" Margin="6" AcceptsReturn="True" TextWrapping="Wrap"
-                 VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
+        <TextBox x:Name="Body" Style="{StaticResource NoteBody}" Height="160" Margin="12,8,10,10"
+                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                  AutomationProperties.Name="내용" />
     </DockPanel>
 </local:NoteWindow>

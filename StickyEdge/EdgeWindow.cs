@@ -24,6 +24,12 @@ namespace StickyEdge
         private readonly double _panelWidth;
         private double _dragOffset;
         private ButtonBase? _pinButton;
+        private readonly Border _grip;
+        private readonly ScaleTransform _gripScale = new ScaleTransform();
+
+        // Motion tokens (ecc:motion-foundations): slide uses the "smooth" ease-out curve.
+        private static readonly KeySpline SmoothOut = new KeySpline(0.22, 1, 0.36, 1);
+        private const double SlideMs = 250, StateMs = 150;
 
         public FrameworkElement Panel { get; }
         public bool Pinned => _logic.Mode == EdgeMode.Pinned;
@@ -48,16 +54,34 @@ namespace StickyEdge
             Left = SystemParameters.WorkArea.Right - width;
             Top = Math.Max(SystemParameters.WorkArea.Top, Math.Min(y, SystemParameters.WorkArea.Bottom - StripWidth));
 
-            var strip = new Border { Width = StripWidth };
+            SetResourceReference(FontFamilyProperty, "UiFont");
+            SetResourceReference(FontSizeProperty, "FontSizeBody");
+            SetResourceReference(ForegroundProperty, "InkBrush");
+
+            // Grip on the strip: short and faint when unpinned, full when pinned.
+            _grip = new Border
+            {
+                Width = 4, Height = 28, CornerRadius = new CornerRadius(2),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                RenderTransform = _gripScale, RenderTransformOrigin = new Point(0.5, 0.5)
+            };
+            _grip.SetResourceReference(Border.BackgroundProperty, "StripGripBrush");
+            var strip = new Border { Width = StripWidth, Child = _grip };
             strip.SetResourceReference(Border.BackgroundProperty, "StripBrush");
+            strip.SetResourceReference(Border.CornerRadiusProperty, "StripRadius");
             DockPanel.SetDock(strip, Dock.Left);
             var dock = new DockPanel();
             dock.Children.Add(strip);
             dock.Children.Add(_body);
-            var panel = new Border { Child = dock, RenderTransform = _slide };
+            // No DropShadowEffect: in a layered window its pixels would widen the hit-testable strip.
+            var panel = new Border { Child = dock, RenderTransform = _slide, BorderThickness = new Thickness(0, 1, 0, 1) };
             panel.SetResourceReference(Border.BackgroundProperty, "PanelBackground");
+            panel.SetResourceReference(Border.BorderBrushProperty, "PanelEdgeBrush");
+            panel.SetResourceReference(Border.CornerRadiusProperty, "PanelRadius");
             Panel = panel;
+            _root.UseLayoutRounding = true; // crisp 12 DIP strip at 125%/150%
             _root.Children.Add(panel);
+            UpdatePinLook();
             Content = _root;
             _slide.X = width - StripWidth;
 
@@ -124,6 +148,7 @@ namespace StickyEdge
         {
             _pinButton = button;
             button.Click += (_, _) => TogglePin();
+            UpdatePinLook();
         }
 
         // Dragging this element moves the window vertically only, clamped to WorkArea.
@@ -157,11 +182,30 @@ namespace StickyEdge
         private void Apply()
         {
             double to = _logic.Mode == EdgeMode.Hidden ? _panelWidth - StripWidth : 0;
-            var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(250))
+            _slide.BeginAnimation(TranslateTransform.XProperty, Ease(to, SlideMs));
+            UpdatePinLook();
+        }
+
+        // Windows "Show animations" off = reduced motion: jump instead of sliding.
+        private static AnimationTimeline Ease(double to, double ms)
+        {
+            var d = TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? ms : 0);
+            var anim = new DoubleAnimationUsingKeyFrames();
+            anim.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(d), SmoothOut));
+            return anim;
+        }
+
+        // Pin state: filled vs outline pin glyph, and the strip grip grows and brightens.
+        private void UpdatePinLook()
+        {
+            _gripScale.BeginAnimation(ScaleTransform.ScaleYProperty, Ease(Pinned ? 1 : 0.55, StateMs));
+            _grip.BeginAnimation(OpacityProperty, Ease(Pinned ? 1 : 0.6, StateMs));
+            if (_pinButton is ContentControl pin)
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            _slide.BeginAnimation(TranslateTransform.XProperty, anim);
+                pin.Content = Pinned ? "" : "";
+                pin.ToolTip = Pinned ? "고정 해제" : "고정";
+                pin.SetResourceReference(ForegroundProperty, Pinned ? "InkBrush" : "InkMutedBrush");
+            }
         }
 
         private void RaiseLayoutChanged() => LayoutChanged?.Invoke(this, EventArgs.Empty);

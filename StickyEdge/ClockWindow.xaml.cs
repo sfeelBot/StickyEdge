@@ -34,12 +34,10 @@ namespace StickyEdge
             {
                 _data.Y = Y;
                 _data.Pinned = Pinned;
-                UpdatePinLook();
                 App.SaveSoon();
             };
             AttachDragHandle(Header);
             AttachPinButton(PinButton);
-            UpdatePinLook();
             CloseButton.Click += (_, _) => App.SetClockEnabled(false);
 
             // Unknown IDs (zone missing on this PC) are skipped here but kept in state.
@@ -80,10 +78,10 @@ namespace StickyEdge
 
         private void AddRow(TimeZoneInfo zone)
         {
-            var remove = new Button { Content = "삭제", Margin = new Thickness(6, 1, 0, 1), Padding = new Thickness(4, 0, 4, 0), Focusable = false };
+            var remove = new Button { Content = "", Style = (Style)FindResource("HeaderButton"), Margin = new Thickness(4, 0, 0, 0), ToolTip = "삭제" };
             var name = KnownNames.TryGetValue(zone.Id, out var n) ? n : zone.DisplayName;
             System.Windows.Automation.AutomationProperties.SetName(remove, name + " 삭제");
-            var time = new TextBlock { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
+            var time = new TextBlock { FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"), FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
             var label = new TextBlock { Text = name, ToolTip = zone.DisplayName, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
             DockPanel.SetDock(remove, Dock.Right);
@@ -121,7 +119,5 @@ namespace StickyEdge
             var e = _stopwatch.Elapsed;
             StopwatchText.Text = $"{(int)e.TotalMinutes:00}:{e.Seconds:00}.{e.Milliseconds / 10:00}";
         }
-
-        private void UpdatePinLook() => PinButton.Opacity = Pinned ? 1.0 : 0.4;
     }
 }
