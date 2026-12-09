@@ -30,6 +30,8 @@
     <!-- Semantic brushes: light paper theme (note windows) -->
     <SolidColorBrush x:Key="StripBrush" Color="#C99A00" />
     <SolidColorBrush x:Key="StripGripBrush" Color="#E6FFFFFF" />
+    <!-- Composited over the opaque panel color: 6.3-7.4:1 against a white window behind. -->
+    <SolidColorBrush x:Key="StripEdgeBrush" Color="#99000000" />
     <SolidColorBrush x:Key="PanelBackground" Color="#FFF3A6" />
     <SolidColorBrush x:Key="PanelEdgeBrush" Color="#1F000000" />
     <SolidColorBrush x:Key="InkBrush" Color="#1F1F1F" />

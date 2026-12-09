@@ -66,8 +66,10 @@ namespace StickyEdge
                 RenderTransform = _gripScale, RenderTransformOrigin = new Point(0.5, 0.5)
             };
             _grip.SetResourceReference(Border.BackgroundProperty, "StripGripBrush");
-            var strip = new Border { Width = StripWidth, Child = _grip };
+            // 1px dark outer edge (inside the 12 DIP) keeps light strips >= 3:1 against white windows.
+            var strip = new Border { Width = StripWidth, Child = _grip, BorderThickness = new Thickness(1, 0, 0, 0) };
             strip.SetResourceReference(Border.BackgroundProperty, "StripBrush");
+            strip.SetResourceReference(Border.BorderBrushProperty, "StripEdgeBrush");
             strip.SetResourceReference(Border.CornerRadiusProperty, "StripRadius");
             DockPanel.SetDock(strip, Dock.Left);
             var dock = new DockPanel();
