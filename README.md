@@ -7,7 +7,7 @@ Always-on-top sticky notes for Windows that hide at either screen edge and slide
 
 - **글 메모 / 체크리스트** - 메모 한 장이 창 하나이고, 창마다 12px 색 띠가 화면 왼쪽 또는 오른쪽 끝에 보입니다.
 - **시계 위젯** - 세계 시계(기본: 서울·도쿄·뉴욕·런던, 도시 검색·추가·삭제 가능)와 스톱워치.
-- **마우스를 올리면** 해당 창이 약 250ms 동안 부드럽게 나오고, 벗어나면 0.12초 뒤 0.15초 만에 빠르게 숨습니다.
+- **마우스를 올리면** 약 420ms 동안 살짝 튀어 오르며 나오고, 벗어나면 0.12초 뒤 약 220ms 동안 자연스럽게 숨습니다. Windows의 애니메이션 끄기 설정에서는 이동·확대 없이 즉시 전환합니다.
 - **핀 버튼을 눌렀을 때만 고정**됩니다. 일반 클릭, 입력, 드래그는 고정하지 않습니다. 글(제목 포함)을 입력하는 중에는 숨지 않습니다.
 - 항상 위에 표시되고, 작업 표시줄에는 나타나지 않습니다.
 - **제목** - 메모 맨 위 칸에 제목을 쓸 수 있습니다(비어 있으면 "제목"이 흐리게 보임).
@@ -63,7 +63,7 @@ dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:Publish
 | 파일 | 역할 |
 |------|------|
 | `EdgeLogic.cs` | 숨김·표시·고정 판단(화면과 분리, 테스트됨) |
-| `EdgeWindow.cs` | 투명 창, 12px 띠, 슬라이드 애니메이션, 위치 드래그 |
+| `EdgeWindow.cs` | 투명 창, 12px 띠, 스프링 모션과 위치 드래그 |
 | `NoteWindow.cs`, `TextNoteWindow`, `ChecklistWindow` | 메모 창 |
 | `ClockWindow`, `ClockLogic.cs` | 세계 시계와 스톱워치 |
 | `Store.cs`, `State.cs` | JSON 저장 |

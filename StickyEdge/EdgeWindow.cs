@@ -17,10 +17,9 @@ namespace StickyEdge
         public const double StripWidth = 12;
         public const double StripHeight = 100;
 
-        // Auto-hide timing: wait after the pointer leaves, then slide in fast (ease-in);
-        // showing keeps the slower ease-out. Re-entering mid-hide reverses from the current position.
+        // Auto-hide timing: the delay remains separate from the Apple-like enter/exit motion.
         private const int HideDelayMs = 120;
-        private const double HideMs = 150, ShowMs = 250, StateMs = 150;
+        private const double StateMs = 150;
         private const double BodyRadius = 8;
 
         // Window opacity steps (whole window, strip included); the opacity button cycles through them.
@@ -33,6 +32,7 @@ namespace StickyEdge
         private readonly EdgeLogic _logic = new EdgeLogic();
         private readonly DispatcherTimer _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HideDelayMs) };
         private readonly TranslateTransform _slide = new TranslateTransform();
+        private readonly ScaleTransform _panelScale = new ScaleTransform(1, 1);
         private readonly TranslateTransform _bodySlide = new TranslateTransform();
         private readonly Grid _root = new Grid();
         private readonly ContentPresenter _body = new ContentPresenter();
@@ -44,9 +44,7 @@ namespace StickyEdge
         private readonly Border _grip;
         private readonly ScaleTransform _gripScale = new ScaleTransform();
 
-        // Motion tokens (ecc:motion-foundations): show uses the "smooth" ease-out curve, hide an ease-in.
-        private static readonly KeySpline SmoothOut = new KeySpline(0.22, 1, 0.36, 1);
-        private static readonly KeySpline EaseIn = new KeySpline(0.4, 0, 1, 1);
+        private static readonly ElasticEase Spring = new ElasticEase { Oscillations = 1, Springiness = 7 };
 
         public FrameworkElement Panel { get; }
         public bool Pinned => _logic.Mode == EdgeMode.Pinned;
@@ -117,7 +115,11 @@ namespace StickyEdge
                 bodyBox.CornerRadius = r;
                 bodyEdge.CornerRadius = r;
             };
-            var panel = new DockPanel { RenderTransform = _slide };
+            var panel = new DockPanel
+            {
+                RenderTransform = new TransformGroup { Children = { _slide, _panelScale } },
+                RenderTransformOrigin = side == EdgeSide.Right ? new Point(1, 0.5) : new Point(0, 0.5)
+            };
             panel.Children.Add(strip);
             panel.Children.Add(bodyBox);
             Panel = panel;
@@ -278,29 +280,50 @@ namespace StickyEdge
 
         private void Apply()
         {
-            // BeginAnimation replaces any running slide starting from the current X, so a pointer
-            // re-entering mid-hide slides back out from where the panel is.
+            // BeginAnimation replaces any running motion from its current value, so re-entry reverses cleanly.
             bool hide = _logic.Mode == EdgeMode.Hidden;
+            bool reduced = !SystemParameters.ClientAreaAnimation;
+            if (reduced)
+            {
+                if (_side == EdgeSide.Right) _slide.X = hide ? _panelWidth - StripWidth : 0;
+                else _bodySlide.X = hide ? -_panelWidth : 0;
+                _panelScale.ScaleX = 1;
+                _panelScale.ScaleY = 1;
+                _body.Opacity = hide ? 0.92 : 1;
+                UpdatePinLook();
+                return;
+            }
+            var duration = TimeSpan.FromMilliseconds(reduced ? MotionTokens.ReducedMilliseconds :
+                (hide ? MotionTokens.HideMilliseconds : MotionTokens.ShowMilliseconds));
+            var slideTo = _side == EdgeSide.Right
+                ? (hide ? _panelWidth - StripWidth : 0)
+                : (hide ? -_panelWidth : 0);
+            var slide = new DoubleAnimation(slideTo, duration)
+            {
+                EasingFunction = reduced ? null : Spring,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            var scale = new DoubleAnimation(hide ? MotionTokens.HideScale : 1, duration)
+            {
+                EasingFunction = reduced ? null : Spring,
+                FillBehavior = FillBehavior.HoldEnd
+            };
             if (_side == EdgeSide.Right)
             {
-                _slide.BeginAnimation(TranslateTransform.XProperty,
-                    hide ? Ease(_panelWidth - StripWidth, HideMs, EaseIn) : Ease(0, ShowMs));
+                _slide.BeginAnimation(TranslateTransform.XProperty, slide);
             }
             else
             {
-                _bodySlide.BeginAnimation(TranslateTransform.XProperty,
-                    hide ? Ease(-_panelWidth, HideMs, EaseIn) : Ease(0, ShowMs));
+                _bodySlide.BeginAnimation(TranslateTransform.XProperty, slide);
             }
+            _panelScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
+            _panelScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
+            _body.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(hide ? 0.92 : 1, duration)
+            {
+                EasingFunction = Spring,
+                FillBehavior = FillBehavior.HoldEnd
+            });
             UpdatePinLook();
-        }
-
-        // Windows "Show animations" off = reduced motion: jump instead of sliding.
-        private static AnimationTimeline Ease(double to, double ms, KeySpline? curve = null)
-        {
-            var d = TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? ms : 0);
-            var anim = new DoubleAnimationUsingKeyFrames();
-            anim.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(d), curve ?? SmoothOut));
-            return anim;
         }
 
         // One value for the whole layered window, strip included (never 0: alpha 0 is click-through).
@@ -331,8 +354,8 @@ namespace StickyEdge
         // Pin state: filled vs outline pin glyph, and the strip grip grows and brightens.
         private void UpdatePinLook()
         {
-            _gripScale.BeginAnimation(ScaleTransform.ScaleYProperty, Ease(Pinned ? 1 : 0.55, StateMs));
-            _grip.BeginAnimation(OpacityProperty, Ease(Pinned ? 1 : 0.6, StateMs));
+            _gripScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(Pinned ? 1 : 0.55, TimeSpan.FromMilliseconds(StateMs)));
+            _grip.BeginAnimation(OpacityProperty, new DoubleAnimation(Pinned ? 1 : 0.6, TimeSpan.FromMilliseconds(StateMs)));
             if (_pinButton is ContentControl pin)
             {
                 pin.Content = Pinned ? "" : "";
