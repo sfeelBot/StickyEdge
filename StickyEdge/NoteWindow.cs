@@ -2,8 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Linq;
-using System.Windows.Controls.Primitives;
 
 namespace StickyEdge
 {
@@ -24,7 +22,6 @@ namespace StickyEdge
     public abstract class NoteWindow : EdgeWindow
     {
         public const double NoteWidth = 260;
-        protected static readonly double[] FontSizes = { 10, 12, 14, 16, 18, 22, 26, 32 };
 
         protected NoteData Note { get; }
 
@@ -45,17 +42,6 @@ namespace StickyEdge
                 App.SaveSoon();
             };
         }
-
-        protected void WireFormatting(ToggleButton bold, ComboBox size)
-        {
-            bold.IsChecked = Note.Bold;
-            bold.Click += (_, _) => { Note.Bold = bold.IsChecked == true; App.SaveSoon(); ApplyFormatting(); };
-            size.ItemsSource = FontSizes;
-            size.SelectedItem = FontSizes.First(x => x >= Store.ClampFontSize(Note.FontSize));
-            size.SelectionChanged += (_, _) => { if (size.SelectedItem is double value) { Note.FontSize = value; App.SaveSoon(); ApplyFormatting(); } };
-        }
-
-        protected virtual void ApplyFormatting() { }
 
         // The title box takes its own clicks, so a drag never starts from it; its focus keeps the note shown.
         protected void WireHeader(FrameworkElement header, TextBox title, Button pin, Button color, Button opacity, Button delete)

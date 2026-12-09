@@ -251,7 +251,25 @@
         <Setter Property="MaxLength" Value="100" />
     </Style>
 
-    <!-- Borderless note body: the note itself is the surface; the caret shows focus. -->
+    <Style x:Key="NoteEditor" TargetType="RichTextBox">
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource InkBrush}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+
+    <Style x:Key="ChecklistEntryEditor" TargetType="RichTextBox" BasedOn="{StaticResource NoteEditor}">
+        <Setter Property="MinHeight" Value="{StaticResource HitTarget}" />
+        <Setter Property="Padding" Value="6,4" />
+        <Setter Property="Background" Value="{DynamicResource ControlFill}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <!-- Borderless TextBox for the editable part of the city search. -->
     <Style x:Key="NoteBody" TargetType="TextBox">
         <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
         <Setter Property="CaretBrush" Value="{DynamicResource InkBrush}" />
@@ -310,15 +328,8 @@
         </Setter>
     </Style>
 
-    <!-- Item text inside a checklist CheckBox: struck through and muted when done. -->
-    <Style x:Key="CheckItemText" TargetType="TextBlock">
-        <Setter Property="TextWrapping" Value="Wrap" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=CheckBox}}" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
-                <Setter Property="TextDecorations" Value="Strikethrough" />
-            </DataTrigger>
-        </Style.Triggers>
+    <Style x:Key="CompletedCheckParagraph" TargetType="Paragraph">
+        <Setter Property="TextDecorations" Value="Strikethrough" />
     </Style>
 
     <!-- ComboBox: full template (Aero2 ignores Background). Keeps PART_Popup / IsDropDownOpen. -->

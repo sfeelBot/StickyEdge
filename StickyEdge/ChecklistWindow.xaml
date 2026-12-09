@@ -17,12 +17,12 @@
             <TextBox x:Name="TitleBox" Style="{StaticResource HeaderTitleBox}" Tag="제목"
                      AutomationProperties.Name="제목" />
         </DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="10,4,10,0">
-            <ComboBox x:Name="FontSizeBox" Width="58" Height="26" AutomationProperties.Name="글씨 크기" />
-            <ToggleButton x:Name="BoldButton" Content="굵게" Width="52" Height="26" Margin="6,0,0,0" AutomationProperties.Name="굵게" />
-        </DockPanel>
-        <TextBox x:Name="NewItem" DockPanel.Dock="Bottom" Margin="10,6,10,10" Tag="항목 추가 (Enter)"
-                 ToolTip="Enter로 항목 추가" AutomationProperties.Name="새 항목" />
+        <Grid DockPanel.Dock="Bottom" Margin="10,6,10,10">
+            <local:BoldTextBox x:Name="NewItem" Style="{StaticResource ChecklistEntryEditor}" AcceptsReturn="False"
+                               ToolTip="Enter로 항목 추가" AutomationProperties.Name="새 항목" />
+            <TextBlock x:Name="NewItemHint" Text="항목 추가 (Enter)" Foreground="{DynamicResource InkMutedBrush}"
+                       Margin="8,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+        </Grid>
         <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="ItemsHost" Margin="10,6,6,0" />
         </ScrollViewer>

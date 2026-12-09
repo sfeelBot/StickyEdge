@@ -86,29 +86,40 @@ namespace StickyEdge.Tests
             Assert.Equal("hi", n.Text); Assert.True(n.Pinned);
             Assert.Equal(1.0, r.Clock.Opacity);
             Assert.True(r.Clock.Enabled); Assert.Equal(10, r.Clock.Y);
-            Assert.False(n.Bold);
-            Assert.Equal(14, n.FontSize);
+            Assert.Null(n.BoldSpans);
         }
 
         [Fact]
-        public void RoundTrip_KeepsNoteFormatting()
+        public void RoundTrip_KeepsSeparateBoldSpansOnBodyAndChecklistItem()
         {
-            var s = new AppState();
-            s.Notes.Add(new NoteData { Id = "n1", Bold = true, FontSize = 22 });
-            new Store(P).Save(s);
-            var r = new Store(P).Load();
-            Assert.True(r.Notes[0].Bold);
-            Assert.Equal(22, r.Notes[0].FontSize);
+            var original = new NoteData { Id = "n1", Text = "abc", BoldSpans = new() { new(1, 1) } };
+            original.Items.Add(new CheckItem { Text = "가나다", BoldSpans = new() { new(0, 2) }, Done = true });
+            var state = new AppState();
+            state.Notes.Add(original);
+
+            var store = new Store(P);
+            store.Save(state);
+            var restored = Assert.Single(store.Load().Notes);
+            Assert.Equal(new BoldSpan(1, 1), Assert.Single(restored.BoldSpans!));
+            var item = Assert.Single(restored.Items);
+            Assert.Equal("가나다", item.Text);
+            Assert.True(item.Done);
+            Assert.Equal(new BoldSpan(0, 2), Assert.Single(item.BoldSpans!));
         }
 
         [Fact]
-        public void Load_NoteFontSize_IsClamped()
+        public void Load_MigratesLegacyWholeNoteBoldAndIgnoresOldFontSize()
         {
             Directory.CreateDirectory(_dir);
-            File.WriteAllText(P, "{\"Notes\":[{\"Id\":\"small\",\"FontSize\":2},{\"Id\":\"large\",\"FontSize\":100}]}");
-            var r = new Store(P).Load();
-            Assert.Equal(10, r.Notes[0].FontSize);
-            Assert.Equal(32, r.Notes[1].FontSize);
+            File.WriteAllText(P, """{"Notes":[{"Id":"n","Text":"abc","Bold":true,"FontSize":22,"Items":[{"Text":"가나"}]}]}""");
+            var store = new Store(P);
+            var state = store.Load();
+            var note = Assert.Single(state.Notes);
+            Assert.Equal(new BoldSpan(0, 3), Assert.Single(note.BoldSpans!));
+            Assert.Equal(new BoldSpan(0, 2), Assert.Single(Assert.Single(note.Items).BoldSpans!));
+            Assert.False(note.Bold);
+            store.Save(state);
+            Assert.DoesNotContain("FontSize", File.ReadAllText(P));
         }
 
         [Fact]

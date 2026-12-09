@@ -34,8 +34,15 @@ namespace StickyEdge
                     n.Items ??= new();
                     n.Items.RemoveAll(i => i == null);
                     n.Title ??= "";
+                    n.Text ??= "";
                     n.Opacity = ClampOpacity(n.Opacity);
-                    n.FontSize = ClampFontSize(n.FontSize);
+                    if (n.Bold && n.Text.Length > 0) n.BoldSpans ??= new() { new(0, n.Text.Length) };
+                    foreach (var item in n.Items)
+                    {
+                        item.Text ??= "";
+                        if (n.Bold && item.Text.Length > 0) item.BoldSpans ??= new() { new(0, item.Text.Length) };
+                    }
+                    n.Bold = false;
                 }
                 // X was added after the original right-edge-only format. Zero is the
                 // missing-field sentinel; EdgeWindow derives the old right-edge position.
@@ -57,7 +64,6 @@ namespace StickyEdge
         // Migrate the old lowest saved value to the accessible floor while keeping
         // intermediate and normal values unchanged.
         public static double ClampOpacity(double o) => double.IsNaN(o) ? 1.0 : Math.Clamp(o <= 0.4 ? 0.95 : o, 0.4, 1.0);
-        public static double ClampFontSize(double size) => double.IsNaN(size) ? 14 : Math.Clamp(size, 10, 32);
 
         public void Save(AppState s)
         {

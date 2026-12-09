@@ -1,13 +1,19 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace StickyEdge
 {
     public enum EdgeSide { Left, Right }
 
+    // Offsets count UTF-16 code units in the saved plain text.
+    public readonly record struct BoldSpan(int Start, int Length);
+
     public class CheckItem
     {
         public string Text { get; set; } = "";
         public bool Done { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<BoldSpan>? BoldSpans { get; set; }
     }
 
     public class NoteData
@@ -23,8 +29,10 @@ namespace StickyEdge
         public bool Pinned { get; set; }
         public string Title { get; set; } = "";
         public double Opacity { get; set; } = 1.0; // whole window, strip included; legacy 0.4 is migrated to 0.95
-        public bool Bold { get; set; }
-        public double FontSize { get; set; } = 14;
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Bold { get; set; } // Legacy whole-note formatting, migrated on load.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<BoldSpan>? BoldSpans { get; set; }
     }
 
     public class WidgetData
