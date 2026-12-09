@@ -46,7 +46,7 @@ namespace StickyEdge
             WindowStartupLocation = WindowStartupLocation.Manual;
             Width = width;
             Left = SystemParameters.WorkArea.Right - width;
-            Top = y;
+            Top = Math.Max(SystemParameters.WorkArea.Top, Math.Min(y, SystemParameters.WorkArea.Bottom - StripWidth));
 
             var strip = new Border { Width = StripWidth };
             strip.SetResourceReference(Border.BackgroundProperty, "StripBrush");
@@ -71,11 +71,16 @@ namespace StickyEdge
                 _logic.Click();
                 if (Pinned != was) { Apply(); RaiseLayoutChanged(); }
             };
-            IsKeyboardFocusWithinChanged += (_, e) =>
+            // Only a text box with focus keeps the panel open; buttons, checkboxes etc. do not.
+            // Got/Lost (not IsKeyboardFocusWithinChanged) so moves between children inside the window are seen too.
+            KeyboardFocusChangedEventHandler onFocus = (_, _) =>
             {
-                _logic.SetTextFocus((bool)e.NewValue);
-                if (!(bool)e.NewValue) { _hideTimer.Stop(); _hideTimer.Start(); }
+                bool text = IsKeyboardFocusWithin && Keyboard.FocusedElement is TextBoxBase;
+                _logic.SetTextFocus(text);
+                if (!text) { _hideTimer.Stop(); _hideTimer.Start(); }
             };
+            GotKeyboardFocus += onFocus;
+            LostKeyboardFocus += onFocus;
             _hideTimer.Tick += (_, _) =>
             {
                 _hideTimer.Stop();
