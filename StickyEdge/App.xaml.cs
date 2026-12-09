@@ -16,6 +16,15 @@ namespace StickyEdge
         private static AppState? _state; // null until loaded: never save what we could not read
         private static DispatcherTimer? _saveTimer;
         private static System.Windows.Forms.NotifyIcon? _tray;
+
+        // Picks the right-sized frame (DPI-aware) from the embedded multi-size icon; falls back to the generic icon.
+        private static System.Drawing.Icon TrayIcon()
+        {
+            using var s = typeof(App).Assembly.GetManifestResourceStream("icon.ico");
+            return s == null
+                ? System.Drawing.SystemIcons.Application
+                : new System.Drawing.Icon(s, System.Windows.Forms.SystemInformation.SmallIconSize);
+        }
         private static System.Windows.Forms.ToolStripMenuItem? _clockItem;
         private static ClockWindow? _clock;
 
@@ -62,7 +71,7 @@ namespace StickyEdge
             menu.Items.Add("종료", null, (_, _) => { EdgeWindow.AppExiting = true; Shutdown(); });
             _tray = new System.Windows.Forms.NotifyIcon
             {
-                Icon = System.Drawing.SystemIcons.Application,
+                Icon = TrayIcon(),
                 Text = "StickyEdge",
                 ContextMenuStrip = menu,
                 Visible = true
