@@ -78,6 +78,27 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void Timer_Resume_PreservesFractionalSecondsAndRestartsAfterExpiry()
+        {
+            long ticks = 0;
+            var timer = new TimerModel(() => ticks, 10);
+            timer.SetDuration(TimeSpan.FromSeconds(5));
+            timer.Start();
+            ticks = 15;
+            timer.Pause();
+            ticks = 25;
+            timer.Start();
+            Assert.Equal(TimeSpan.FromSeconds(3.5), timer.Remaining);
+
+            ticks = 60;
+            Assert.True(timer.Finished);
+            timer.Start();
+            Assert.Equal(TimeSpan.FromSeconds(5), timer.Remaining);
+            Assert.True(timer.Running);
+            Assert.False(timer.Finished);
+        }
+
+        [Fact]
         public void Timer_Finished_WhenRemainingZero_AndStaysZero()
         {
             long ticks = 0;

@@ -62,7 +62,7 @@ namespace StickyEdge
                 if (!_running) return _pausedRemaining < TimeSpan.Zero ? TimeSpan.Zero : _pausedRemaining;
                 var elapsedTicks = Math.Max(0, _ticks() - _startedAt);
                 var elapsed = TimeSpan.FromSeconds((double)elapsedTicks / _ticksPerSecond);
-                var remaining = _duration - elapsed;
+                var remaining = _pausedRemaining - elapsed;
                 if (remaining <= TimeSpan.Zero)
                 {
                     _pausedRemaining = TimeSpan.Zero;
@@ -86,7 +86,8 @@ namespace StickyEdge
         public void Start()
         {
             if (_running || _duration <= TimeSpan.Zero) return;
-            _startedAt = _ticks() - (long)(_duration - _pausedRemaining).TotalSeconds * _ticksPerSecond;
+            if (_finished) _pausedRemaining = _duration;
+            _startedAt = _ticks();
             _running = true;
             _finished = false;
         }

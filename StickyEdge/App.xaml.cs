@@ -170,7 +170,19 @@ namespace StickyEdge
             if (data.Enabled == on) return;
             if (on)
             {
-                data.Y = FreeY(); data.X = 0; data.Side = EdgeSide.Right; data.Enabled = true;
+                // Allocate a slot only for a widget without a saved horizontal position.
+                if (data.X == 0 && data.Side == EdgeSide.Right)
+                {
+                    double width = kind switch
+                    {
+                        "clock" => ClockWindow.ClockWidth,
+                        "stopwatch" => StopwatchWindow.WidgetWidth,
+                        _ => TimerWindow.WidgetWidth
+                    };
+                    data.X = EdgeGeometry.DockLeft(EdgeSide.Right, SystemParameters.WorkArea, width);
+                    data.Y = FreeY();
+                }
+                data.Enabled = true;
                 if (kind == "clock") ShowClock(); else if (kind == "stopwatch") ShowStopwatch(); else ShowTimer();
             }
             else

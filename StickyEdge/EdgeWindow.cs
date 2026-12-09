@@ -35,7 +35,6 @@ namespace StickyEdge
         private readonly Grid _root = new Grid();
         private readonly ContentPresenter _body = new ContentPresenter();
         private readonly double _panelWidth;
-        private double _dragOffsetX, _dragOffsetY;
         private EdgeSide _side;
         private double _freeLeft;
         private Rect _workArea;
@@ -266,32 +265,47 @@ namespace StickyEdge
         // Dragging moves the free-position panel in both axes and snaps near either edge.
         protected void AttachDragHandle(UIElement handle)
         {
+            Point pointerStart = default;
+            Point windowStart = default;
+            bool moved = false;
             handle.MouseLeftButtonDown += (_, e) =>
             {
-                MovePanel(Left, animate: false);
-                _dragOffsetX = e.GetPosition(this).X; _dragOffsetY = e.GetPosition(this).Y;
-                handle.CaptureMouse();
-                e.Handled = true;
+                pointerStart = PointToScreen(e.GetPosition(this));
+                windowStart = new Point(Left, Top);
+                moved = false;
+                if (handle.CaptureMouse()) e.Handled = true;
             };
             handle.MouseMove += (_, e) =>
             {
                 if (!handle.IsMouseCaptured) return;
-                var p = e.GetPosition(this);
-                var wa = SystemParameters.WorkArea;
-                MovePanel(EdgeGeometry.ClampX(Left + p.X - _dragOffsetX, wa, _panelWidth), animate: false);
-                Top = EdgeGeometry.ClampY(Top + p.Y - _dragOffsetY, wa, ActualHeight);
+                var offset = PointToScreen(e.GetPosition(this)) - pointerStart;
+                var dpi = VisualTreeHelper.GetDpi(this);
+                double dx = offset.X / dpi.DpiScaleX, dy = offset.Y / dpi.DpiScaleY;
+                if (!moved && Math.Abs(dx) < SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(dy) < SystemParameters.MinimumVerticalDragDistance) return;
+                moved = true;
+                MovePanel(EdgeGeometry.ClampX(windowStart.X + dx, _workArea, _panelWidth), animate: false);
+                Top = ClampTop(windowStart.Y + dy);
             };
             handle.MouseLeftButtonUp += (_, e) =>
             {
                 if (!handle.IsMouseCaptured) return;
                 handle.ReleaseMouseCapture();
-                var wa = SystemParameters.WorkArea;
-                var x = Left;
-                EdgeGeometry.TrySnap(ref x, wa, _panelWidth);
-                _freeLeft = x;
-                SetSide(EdgeGeometry.NearestSide(x, wa, _panelWidth));
-                MovePanel(x, animate: false);
-                RaiseLayoutChanged();
+                e.Handled = true;
+            };
+            handle.LostMouseCapture += (_, e) =>
+            {
+                if (!ReferenceEquals(e.OriginalSource, handle)) return;
+                if (moved)
+                {
+                    moved = false;
+                    var x = Left;
+                    EdgeGeometry.TrySnap(ref x, _workArea, _panelWidth);
+                    _freeLeft = x;
+                    SetSide(EdgeGeometry.NearestSide(x, _workArea, _panelWidth));
+                    MovePanel(x, animate: false);
+                    RaiseLayoutChanged();
+                }
                 HideSoon();
             };
         }

@@ -362,12 +362,17 @@
                                 BorderBrush="{TemplateBinding BorderBrush}" CornerRadius="{StaticResource ControlRadius}" />
                         <ToggleButton Style="{StaticResource ComboToggle}"
                                       IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
-                        <ContentPresenter Margin="{TemplateBinding Padding}" IsHitTestVisible="False"
+                        <ContentPresenter x:Name="SelectionText" Margin="{TemplateBinding Padding}" IsHitTestVisible="False"
                                           VerticalAlignment="Center" HorizontalAlignment="Left"
                                           Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                           ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
+                        <TextBox x:Name="PART_EditableTextBox" Margin="{TemplateBinding Padding}"
+                                 Style="{StaticResource NoteBody}" MinHeight="0" Padding="0"
+                                 BorderThickness="0" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}"
+                                 Visibility="Collapsed" />
                         <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}"
                                    VerticalAlignment="Center" Foreground="{DynamicResource InkMutedBrush}"
                                    IsHitTestVisible="False" Visibility="Collapsed" />
@@ -393,6 +398,10 @@
                         </Trigger>
                         <Trigger Property="SelectedItem" Value="{x:Null}">
                             <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEditable" Value="True">
+                            <Setter TargetName="SelectionText" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
