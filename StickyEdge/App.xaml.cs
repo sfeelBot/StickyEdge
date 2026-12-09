@@ -25,8 +25,19 @@ namespace StickyEdge
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
             _instanceMutex = new Mutex(true, @"Local\StickyEdge.SingleInstance", out bool first);
-            if (!first) { Shutdown(); return; }
+            if (!first)
+            {
+                MessageBox.Show("이미 실행 중입니다. 트레이 아이콘(^)을 확인하세요.", "StickyEdge",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
 
+            DispatcherUnhandledException += OnCrash;
+            SessionEnding += (_, _) => { EdgeWindow.AppExiting = true; SaveNow(); };
+
+            // No file until the first save: the balloon shows until something was saved once.
+            bool firstRun = !File.Exists(Store.DefaultPath);
             try { _state = _store.Load(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -48,7 +59,7 @@ namespace StickyEdge
             _clockItem = new System.Windows.Forms.ToolStripMenuItem("시계 위젯 켜기/끄기", null,
                 (_, _) => SetClockEnabled(!_state.Clock.Enabled)) { Checked = _state.Clock.Enabled };
             menu.Items.Add(_clockItem);
-            menu.Items.Add("종료", null, (_, _) => Shutdown());
+            menu.Items.Add("종료", null, (_, _) => { EdgeWindow.AppExiting = true; Shutdown(); });
             _tray = new System.Windows.Forms.NotifyIcon
             {
                 Icon = System.Drawing.SystemIcons.Application,
@@ -56,14 +67,52 @@ namespace StickyEdge
                 ContextMenuStrip = menu,
                 Visible = true
             };
+            if (firstRun)
+                _tray.ShowBalloonTip(10000, "StickyEdge",
+                    "트레이 아이콘을 오른쪽 클릭해 새 메모나 시계를 추가하세요. 아이콘이 안 보이면 작업 표시줄의 ^ 를 확인하세요.",
+                    System.Windows.Forms.ToolTipIcon.Info);
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
-            SaveNow();
-            if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
+            EdgeWindow.AppExiting = true;
+            FinalSave();
+            DisposeTray();
             _instanceMutex?.Dispose();
             base.OnExit(e);
+        }
+
+        private static bool _finalSaveFailed, _crashed;
+
+        // Debounced saves stay quiet; the last one retries once, then tells the user (once).
+        private static void FinalSave()
+        {
+            if (_state == null || _finalSaveFailed || SaveNow() || SaveNow()) return;
+            _finalSaveFailed = true;
+            MessageBox.Show($"메모를 저장하지 못했습니다.\n{Store.DefaultPath}", "StickyEdge",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+
+        private static void DisposeTray()
+        {
+            if (_tray == null) return;
+            _tray.Visible = false;
+            _tray.Dispose();
+            _tray = null;
+        }
+
+        // Save what we can and exit; a second crash while handling the first is left unhandled.
+        private void OnCrash(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            if (_crashed) return;
+            _crashed = true;
+            e.Handled = true;
+            EdgeWindow.AppExiting = true;
+            FinalSave();
+            DisposeTray();
+            MessageBox.Show($"오류가 발생해 StickyEdge를 종료합니다.\n{e.Exception.Message}", "StickyEdge",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
         }
 
         public static void AddNote(string kind)
@@ -74,7 +123,8 @@ namespace StickyEdge
                 Id = Guid.NewGuid().ToString("N"),
                 Kind = kind,
                 Color = NoteColors.All[_state.Notes.Count % NoteColors.All.Length],
-                Y = FreeY()
+                Y = FreeY(),
+                Pinned = true // opens slid out and stays so the user sees what was just created
             };
             _state.Notes.Add(note);
             Open(note);
@@ -101,7 +151,7 @@ namespace StickyEdge
             else
             {
                 _state.Clock.Enabled = false;
-                _clock?.Close();
+                _clock?.ForceClose();
             }
             if (_clockItem != null) _clockItem.Checked = on;
             SaveNow();
@@ -122,13 +172,14 @@ namespace StickyEdge
             _saveTimer.Start();
         }
 
-        private static void SaveNow()
+        // False only when a save was attempted and failed.
+        private static bool SaveNow()
         {
             _saveTimer?.Stop();
-            if (_state == null) return;
-            // ponytail: a failed save is retried on the next edit/exit; add user-visible error if it matters.
-            try { _store.Save(_state); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            if (_state == null) return true;
+            // A failed debounced save is retried on the next edit; FinalSave reports a failure at exit.
+            try { _store.Save(_state); return true; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         }
 
         private static void Open(NoteData note)
@@ -137,12 +188,13 @@ namespace StickyEdge
             w.Show();
         }
 
-        // First slot (stepping SlotStep down from the top) that no existing strip occupies.
-        // ponytail: once the screen is full, new notes stack at the bottom (EdgeWindow clamps).
+        // First slot (stepping SlotStep down from the top) that no open strip occupies.
+        // Uses each open window's displayed Top (already clamped), not the saved Y.
+        // ponytail: once windows overflow the work area, the bottom clamp collapses the last slots
+        // onto the same Top and those strips overlap; add scrolling/columns if that many notes matter.
         private static double FreeY()
         {
-            var taken = _state!.Notes.Select(n => n.Y).ToList();
-            if (_state.Clock.Enabled) taken.Add(_state.Clock.Y);
+            var taken = Current.Windows.OfType<EdgeWindow>().Select(w => w.Top).ToList();
             double y = SystemParameters.WorkArea.Top + 40;
             while (taken.Any(t => Math.Abs(t - y) < SlotStep)) y += SlotStep;
             return y;

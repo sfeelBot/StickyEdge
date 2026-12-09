@@ -54,7 +54,7 @@ namespace StickyEdge
                 if (MessageBox.Show(this, "이 메모를 삭제할까요?", "StickyEdge",
                         MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                 App.RemoveNote(Note.Id);
-                Close();
+                ForceClose();
             };
         }
 

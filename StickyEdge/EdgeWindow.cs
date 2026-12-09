@@ -15,6 +15,11 @@ namespace StickyEdge
     public abstract class EdgeWindow : Window
     {
         public const double StripWidth = 12;
+        public const double StripHeight = 100;
+
+        // Set before Application.Shutdown (tray exit, session end, crash) so OnClosing lets windows go.
+        public static bool AppExiting { get; set; }
+        private bool _allowClose;
 
         private readonly EdgeLogic _logic = new EdgeLogic();
         private readonly DispatcherTimer _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
@@ -67,19 +72,25 @@ namespace StickyEdge
             };
             _grip.SetResourceReference(Border.BackgroundProperty, "StripGripBrush");
             // 1px dark outer edge (inside the 12 DIP) keeps light strips >= 3:1 against white windows.
-            var strip = new Border { Width = StripWidth, Child = _grip, BorderThickness = new Thickness(1, 0, 0, 0) };
+            // Fixed height, shorter than App.SlotStep: strips of stacked windows never cover each other,
+            // and below it the column is transparent (click-through) even though the window is taller.
+            var strip = new Border
+            {
+                Width = StripWidth, Height = StripHeight, VerticalAlignment = VerticalAlignment.Top,
+                Child = _grip, BorderThickness = new Thickness(1, 0, 0, 0)
+            };
             strip.SetResourceReference(Border.BackgroundProperty, "StripBrush");
             strip.SetResourceReference(Border.BorderBrushProperty, "StripEdgeBrush");
             strip.SetResourceReference(Border.CornerRadiusProperty, "StripRadius");
             DockPanel.SetDock(strip, Dock.Left);
-            var dock = new DockPanel();
-            dock.Children.Add(strip);
-            dock.Children.Add(_body);
+            // Background and edge paint the body only, never the strip column.
             // No DropShadowEffect: in a layered window its pixels would widen the hit-testable strip.
-            var panel = new Border { Child = dock, RenderTransform = _slide, BorderThickness = new Thickness(0, 1, 0, 1) };
-            panel.SetResourceReference(Border.BackgroundProperty, "PanelBackground");
-            panel.SetResourceReference(Border.BorderBrushProperty, "PanelEdgeBrush");
-            panel.SetResourceReference(Border.CornerRadiusProperty, "PanelRadius");
+            var bodyBox = new Border { Child = _body, BorderThickness = new Thickness(0, 1, 0, 1), CornerRadius = new CornerRadius(0, 0, 0, 8) };
+            bodyBox.SetResourceReference(Border.BackgroundProperty, "PanelBackground");
+            bodyBox.SetResourceReference(Border.BorderBrushProperty, "PanelEdgeBrush");
+            var panel = new DockPanel { RenderTransform = _slide };
+            panel.Children.Add(strip);
+            panel.Children.Add(bodyBox);
             Panel = panel;
             _root.UseLayoutRounding = true; // crisp 12 DIP strip at 125%/150%
             _root.Children.Add(panel);
@@ -113,7 +124,50 @@ namespace StickyEdge
                 if (_logic.ShouldHide() && !KeepShown) { _logic.Hide(); Apply(); }
             };
             SizeChanged += (_, _) => Top = ClampTop(Top);
+
+            // Work area changes (taskbar move, dock/undock, resolution, RDP): re-dock to the new edge.
+            // Both events are static: unsubscribe on Closed or every closed window leaks.
+            System.ComponentModel.PropertyChangedEventHandler onParams = (_, e) => { if (e.PropertyName == "WorkArea") Redock(); };
+            EventHandler onDisplay = (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Redock));
+            SystemParameters.StaticPropertyChanged += onParams;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += onDisplay;
+            Closed += (_, _) =>
+            {
+                SystemParameters.StaticPropertyChanged -= onParams;
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= onDisplay;
+            };
         }
+
+        private void Redock()
+        {
+            Left = SystemParameters.WorkArea.Right - _panelWidth;
+            Top = ClampTop(Top);
+        }
+
+        // Alt+F4 / WM_CLOSE would destroy a note with no way back: only ForceClose or app exit close.
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            if (!_allowClose && !AppExiting) e.Cancel = true;
+            base.OnClosing(e);
+        }
+
+        public void ForceClose()
+        {
+            _allowClose = true;
+            Close();
+        }
+
+        // Tool window: kept out of Alt+Tab / Task View. No WS_EX_NOACTIVATE: text boxes need focus.
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            SetWindowLong(hwnd, GWL_EXSTYLE, GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
+        }
+
+        private const int GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
         public void TogglePin()
         {
