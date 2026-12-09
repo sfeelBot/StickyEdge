@@ -1,0 +1,45 @@
+using System;
+using System.IO;
+using System.Text.Json;
+
+namespace StickyEdge
+{
+    public class Store
+    {
+        private static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
+        private readonly string _path;
+
+        public Store(string path) { _path = path; }
+
+        public static string DefaultPath => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StickyEdge", "state.json");
+
+        public AppState Load()
+        {
+            if (!File.Exists(_path)) return new AppState();
+            try
+            {
+                var s = JsonSerializer.Deserialize<AppState>(File.ReadAllText(_path)) ?? throw new JsonException("null");
+                // explicit JSON nulls bypass property initializers
+                s.Notes ??= new();
+                s.Clock ??= new();
+                s.Clock.ZoneIds ??= new();
+                foreach (var n in s.Notes) n.Items ??= new();
+                return s;
+            }
+            catch (JsonException)
+            {
+                File.Move(_path, _path + ".bad", overwrite: true);
+                return new AppState();
+            }
+        }
+
+        public void Save(AppState s)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
+            var tmp = _path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(s, Opts));
+            File.Move(tmp, _path, overwrite: true);
+        }
+    }
+}

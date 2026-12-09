@@ -1,0 +1,76 @@
+using System;
+using System.IO;
+using System.Linq;
+using StickyEdge;
+using Xunit;
+
+namespace StickyEdge.Tests
+{
+    public class StoreTests : IDisposable
+    {
+        private readonly string _dir = Path.Combine(Path.GetTempPath(), "StickyEdgeTests_" + Guid.NewGuid().ToString("N"));
+        private string P => Path.Combine(_dir, "state.json");
+
+        public void Dispose()
+        {
+            if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
+        }
+
+        [Fact]
+        public void RoundTrip()
+        {
+            var s = new AppState();
+            s.Notes.Add(new NoteData
+            {
+                Id = "n1", Kind = "check", Text = "t", Color = "#FFF", Y = 12.5, Pinned = true,
+                Items = { new CheckItem { Text = "a", Done = true }, new CheckItem { Text = "b", Done = false } }
+            });
+            s.Clock.Y = 99; s.Clock.Pinned = true; s.Clock.Enabled = true;
+            s.Clock.ZoneIds = new() { "UTC" };
+
+            new Store(P).Save(s);
+            var r = new Store(P).Load();
+
+            var n = Assert.Single(r.Notes);
+            Assert.Equal("n1", n.Id); Assert.Equal("check", n.Kind); Assert.Equal("t", n.Text);
+            Assert.Equal("#FFF", n.Color); Assert.Equal(12.5, n.Y); Assert.True(n.Pinned);
+            Assert.Equal(2, n.Items.Count);
+            Assert.Equal("a", n.Items[0].Text); Assert.True(n.Items[0].Done);
+            Assert.Equal("b", n.Items[1].Text); Assert.False(n.Items[1].Done);
+            Assert.Equal(99, r.Clock.Y); Assert.True(r.Clock.Pinned); Assert.True(r.Clock.Enabled);
+            Assert.True(r.Clock.ZoneIds.SequenceEqual(new[] { "UTC" }));
+            Assert.False(File.Exists(P + ".tmp"));
+        }
+
+        [Fact]
+        public void Missing_ReturnsEmpty()
+        {
+            var r = new Store(P).Load();
+            Assert.Empty(r.Notes);
+            Assert.False(r.Clock.Enabled);
+            Assert.Equal(4, r.Clock.ZoneIds.Count);
+        }
+
+        [Fact]
+        public void Corrupt_BacksUp()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{ not json");
+            File.WriteAllText(P + ".bad", "old");
+            var r = new Store(P).Load();
+            Assert.Empty(r.Notes);
+            Assert.Equal("{ not json", File.ReadAllText(P + ".bad"));
+            Assert.False(File.Exists(P));
+        }
+
+        [Fact]
+        public void MissingFields_GiveNonNullLists()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"Notes\":[{\"Id\":\"x\"}]}");
+            var r = new Store(P).Load();
+            Assert.NotNull(r.Notes[0].Items);
+            Assert.NotNull(r.Clock.ZoneIds);
+        }
+    }
+}
