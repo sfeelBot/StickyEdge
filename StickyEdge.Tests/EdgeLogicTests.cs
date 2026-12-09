@@ -38,6 +38,17 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void WindowRectangleConvertsToDevicePixelsAsOneUnit()
+        {
+            var pixels = EdgeGeometry.ToDeviceRect(new Rect(-10.25, 20.25, 244.5, 132.5), 1.5);
+
+            Assert.Equal(-15, pixels.X);
+            Assert.Equal(30, pixels.Y);
+            Assert.Equal(367, pixels.Width);
+            Assert.Equal(199, pixels.Height);
+        }
+
+        [Fact]
         public void Enter_ShowsFromHidden()
         {
             var e = new EdgeLogic();

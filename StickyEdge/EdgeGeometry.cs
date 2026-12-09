@@ -3,6 +3,9 @@ using System.Windows;
 
 namespace StickyEdge
 {
+    public readonly record struct DeviceRect(int X, int Y, int Width, int Height);
+    public readonly record struct PanelMotion(double HostLeft, double HostWidth, double FromOffset, double ToOffset);
+
     public static class EdgeGeometry
     {
         public const double SnapDistance = 40;
@@ -31,6 +34,22 @@ namespace StickyEdge
             double height = Math.Clamp(start.Height + offset.Y, Math.Min(minHeight, maxHeight), maxHeight);
             return new Rect(fromLeft ? start.Right - width : start.Left, start.Top, width, height);
         }
+
+        public static DeviceRect ToDeviceRect(Rect bounds, double scale) => new(
+            (int)Math.Round(bounds.X * scale, MidpointRounding.AwayFromZero),
+            (int)Math.Round(bounds.Y * scale, MidpointRounding.AwayFromZero),
+            (int)Math.Round(bounds.Width * scale, MidpointRounding.AwayFromZero),
+            (int)Math.Round(bounds.Height * scale, MidpointRounding.AwayFromZero));
+
+        public static PanelMotion PlanPanelMotion(double current, double target, double width, Rect workArea)
+        {
+            double hostLeft = Math.Max(workArea.Left, Math.Min(current, target));
+            double hostRight = Math.Min(workArea.Right, Math.Max(current + width, target + width));
+            return new PanelMotion(hostLeft, Math.Max(1, hostRight - hostLeft),
+                current - hostLeft, target - hostLeft);
+        }
+
+        public static double PanelLeft(double hostLeft, double panelOffset) => hostLeft + panelOffset;
 
         public static bool TrySnap(ref double x, Rect workArea, double width, double threshold = SnapDistance)
         {
