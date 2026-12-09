@@ -1,0 +1,22 @@
+<local:NoteWindow x:Class="StickyEdge.ChecklistWindow"
+                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:local="clr-namespace:StickyEdge"
+                  Title="체크리스트">
+    <DockPanel>
+        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="26" Background="#22000000">
+            <Button x:Name="DeleteButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="✕" ToolTip="삭제" AutomationProperties.Name="삭제" />
+            <Button x:Name="ColorButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="●" ToolTip="색" AutomationProperties.Name="색" />
+            <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="📌" ToolTip="고정" AutomationProperties.Name="고정" />
+            <Border />
+        </DockPanel>
+        <TextBox x:Name="NewItem" DockPanel.Dock="Bottom" Margin="6" ToolTip="Enter로 항목 추가"
+                 AutomationProperties.Name="새 항목" />
+        <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="ItemsHost" Margin="6,4,6,0" />
+        </ScrollViewer>
+    </DockPanel>
+</local:NoteWindow>

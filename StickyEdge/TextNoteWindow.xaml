@@ -1,0 +1,20 @@
+<local:NoteWindow x:Class="StickyEdge.TextNoteWindow"
+                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:local="clr-namespace:StickyEdge"
+                  Title="글 메모">
+    <DockPanel>
+        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="26" Background="#22000000">
+            <Button x:Name="DeleteButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="✕" ToolTip="삭제" AutomationProperties.Name="삭제" />
+            <Button x:Name="ColorButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="●" ToolTip="색" AutomationProperties.Name="색" />
+            <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="📌" ToolTip="고정" AutomationProperties.Name="고정" />
+            <Border />
+        </DockPanel>
+        <TextBox x:Name="Body" Height="160" Margin="6" AcceptsReturn="True" TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
+                 AutomationProperties.Name="내용" />
+    </DockPanel>
+</local:NoteWindow>
