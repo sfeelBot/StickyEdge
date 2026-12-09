@@ -23,14 +23,14 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
-        public void Click_Pins()
+        public void Click_DoesNotPin()
         {
             var e = new EdgeLogic();
             e.PointerEnter();
             e.Click();
-            Assert.Equal(EdgeMode.Pinned, e.Mode);
+            Assert.Equal(EdgeMode.Shown, e.Mode);
             e.PointerLeave();
-            Assert.False(e.ShouldHide());
+            Assert.True(e.ShouldHide());
         }
 
         [Fact]
@@ -38,7 +38,8 @@ namespace StickyEdge.Tests
         {
             var e = new EdgeLogic();
             e.PointerEnter();
-            e.Click();
+            e.TogglePin();
+            Assert.Equal(EdgeMode.Pinned, e.Mode);
             e.TogglePin();
             Assert.Equal(EdgeMode.Shown, e.Mode);
         }

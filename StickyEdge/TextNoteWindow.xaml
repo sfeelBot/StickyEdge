@@ -18,6 +18,10 @@
             <TextBox x:Name="TitleBox" Style="{StaticResource HeaderTitleBox}" Tag="제목"
                      AutomationProperties.Name="제목" />
         </DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="10,4,10,0">
+            <ComboBox x:Name="FontSizeBox" Width="58" Height="26" AutomationProperties.Name="글씨 크기" />
+            <ToggleButton x:Name="BoldButton" Content="굵게" Width="52" Height="26" Margin="6,0,0,0" AutomationProperties.Name="굵게" />
+        </DockPanel>
         <TextBox x:Name="Body" Style="{StaticResource NoteBody}" Height="160" Margin="12,8,10,10"
                  AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                  AutomationProperties.Name="내용" />

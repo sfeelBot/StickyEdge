@@ -86,6 +86,29 @@ namespace StickyEdge.Tests
             Assert.Equal("hi", n.Text); Assert.True(n.Pinned);
             Assert.Equal(1.0, r.Clock.Opacity);
             Assert.True(r.Clock.Enabled); Assert.Equal(10, r.Clock.Y);
+            Assert.False(n.Bold);
+            Assert.Equal(14, n.FontSize);
+        }
+
+        [Fact]
+        public void RoundTrip_KeepsNoteFormatting()
+        {
+            var s = new AppState();
+            s.Notes.Add(new NoteData { Id = "n1", Bold = true, FontSize = 22 });
+            new Store(P).Save(s);
+            var r = new Store(P).Load();
+            Assert.True(r.Notes[0].Bold);
+            Assert.Equal(22, r.Notes[0].FontSize);
+        }
+
+        [Fact]
+        public void Load_NoteFontSize_IsClamped()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"Notes\":[{\"Id\":\"small\",\"FontSize\":2},{\"Id\":\"large\",\"FontSize\":100}]}");
+            var r = new Store(P).Load();
+            Assert.Equal(10, r.Notes[0].FontSize);
+            Assert.Equal(32, r.Notes[1].FontSize);
         }
 
         [Fact]

@@ -17,10 +17,7 @@ namespace StickyEdge
 
         public void PointerLeave() => _pointerInside = false;
 
-        public void Click()
-        {
-            if (Mode == EdgeMode.Shown) Mode = EdgeMode.Pinned;
-        }
+        public void Click() { }
 
         public void TogglePin() =>
             Mode = Mode == EdgeMode.Pinned ? EdgeMode.Shown : EdgeMode.Pinned;

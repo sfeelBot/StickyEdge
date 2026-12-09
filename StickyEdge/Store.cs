@@ -35,6 +35,7 @@ namespace StickyEdge
                     n.Items.RemoveAll(i => i == null);
                     n.Title ??= "";
                     n.Opacity = ClampOpacity(n.Opacity);
+                    n.FontSize = ClampFontSize(n.FontSize);
                 }
                 s.Clock.Opacity = ClampOpacity(s.Clock.Opacity);
                 s.Stopwatch.Opacity = ClampOpacity(s.Stopwatch.Opacity);
@@ -51,6 +52,7 @@ namespace StickyEdge
 
         // A hand-edited 0 would make a layered window invisible and click-through, so unrecoverable.
         public static double ClampOpacity(double o) => double.IsNaN(o) ? 1.0 : Math.Clamp(o, 0.4, 1.0);
+        public static double ClampFontSize(double size) => double.IsNaN(size) ? 14 : Math.Clamp(size, 10, 32);
 
         public void Save(AppState s)
         {

@@ -125,9 +125,6 @@ namespace StickyEdge
             {
                 // A pin button toggles itself; auto-pinning first would make it undo the pin.
                 if (_pinButton != null && e.OriginalSource is Visual v && _pinButton.IsAncestorOf(v)) return;
-                bool was = Pinned;
-                _logic.Click();
-                if (Pinned != was) { Apply(); RaiseLayoutChanged(); }
             };
             // Only a text box with focus keeps the panel open; buttons, checkboxes etc. do not.
             // Got/Lost (not IsKeyboardFocusWithinChanged) so moves between children inside the window are seen too.

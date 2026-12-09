@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Linq;
 
 namespace StickyEdge
 {
@@ -21,6 +22,7 @@ namespace StickyEdge
                 App.SaveSoon();
             };
             WireHeader(Header, TitleBox, PinButton, ColorButton, OpacityButton, DeleteButton);
+            WireFormatting(BoldButton, FontSizeBox);
         }
 
         private void AddRow(CheckItem item)
@@ -33,7 +35,7 @@ namespace StickyEdge
             System.Windows.Automation.AutomationProperties.SetName(remove, "항목 삭제");
             var check = new CheckBox
             {
-                Content = new TextBlock { Text = item.Text, Style = (Style)FindResource("CheckItemText") },
+                Content = new TextBlock { Text = item.Text, Style = (Style)FindResource("CheckItemText"), FontSize = Store.ClampFontSize(Note.FontSize), FontWeight = Note.Bold ? FontWeights.Bold : FontWeights.Normal },
                 IsChecked = item.Done,
                 Focusable = false,
                 VerticalAlignment = VerticalAlignment.Center
@@ -54,6 +56,13 @@ namespace StickyEdge
                 ItemsHost.Children.Remove(row);
                 App.SaveSoon();
             };
+        }
+
+        protected override void ApplyFormatting()
+        {
+            foreach (var row in ItemsHost.Children.OfType<DockPanel>())
+                if (row.Children.OfType<CheckBox>().FirstOrDefault()?.Content is TextBlock text)
+                { text.FontSize = Store.ClampFontSize(Note.FontSize); text.FontWeight = Note.Bold ? FontWeights.Bold : FontWeights.Normal; }
         }
     }
 }

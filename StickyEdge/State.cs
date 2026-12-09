@@ -19,6 +19,8 @@ namespace StickyEdge
         public bool Pinned { get; set; }
         public string Title { get; set; } = "";
         public double Opacity { get; set; } = 1.0; // whole window, strip included; Store clamps to 0.4..1.0
+        public bool Bold { get; set; }
+        public double FontSize { get; set; } = 14;
     }
 
     public class WidgetData
