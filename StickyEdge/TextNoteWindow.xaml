@@ -6,12 +6,11 @@
     <DockPanel>
         <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="{StaticResource HeaderHeight}"
                    Background="{DynamicResource HeaderFill}">
-            <Button x:Name="DeleteButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+            <Button x:Name="DeleteButton" DockPanel.Dock="Right" Style="{StaticResource HeaderDestructiveButton}"
                     Content="&#xE74D;" ToolTip="삭제" AutomationProperties.Name="삭제" />
             <Button x:Name="ColorButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
                     Content="&#xE790;" ToolTip="색 바꾸기" AutomationProperties.Name="색" />
-            <Button x:Name="OpacityButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
-                    Content="&#xE793;" AutomationProperties.Name="투명도" />
+            <Button x:Name="OpacityButton" DockPanel.Dock="Right" Style="{StaticResource HeaderOpacityButton}" />
             <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
                     Content="&#xE718;" ToolTip="고정" AutomationProperties.Name="고정" />
             <TextBlock Style="{StaticResource HeaderGrip}" />

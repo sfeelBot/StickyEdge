@@ -362,11 +362,18 @@ namespace StickyEdge
             set
             {
                 Opacity = Store.ClampOpacity(value);
-                if (_opacityButton != null) _opacityButton.ToolTip = $"투명도 {Math.Round(Opacity * 100)}%";
+                if (_opacityButton != null)
+                {
+                    var percentage = $"{Math.Round(Opacity * 100)}%";
+                    var label = $"투명도 {percentage}";
+                    _opacityButton.Content = percentage;
+                    _opacityButton.ToolTip = $"{label} · 클릭하여 변경";
+                    System.Windows.Automation.AutomationProperties.SetName(_opacityButton, label);
+                }
             }
         }
 
-        // Each click steps 100 -> 85 -> 70 -> 55 -> 40 -> 100% and raises LayoutChanged (persistence).
+        // Each click lowers opacity to the next step, then cycles back to fully opaque.
         protected void AttachOpacityButton(ButtonBase button)
         {
             _opacityButton = button;

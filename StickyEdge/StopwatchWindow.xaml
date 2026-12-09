@@ -1,6 +1,15 @@
 <local:EdgeWindow x:Class="StickyEdge.StopwatchWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:StickyEdge" Title="스톱워치">
     <DockPanel>
-        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="{StaticResource HeaderHeight}"><Button x:Name="OpacityButton" DockPanel.Dock="Right" Content="◐" ToolTip="투명도" AutomationProperties.Name="투명도" Style="{StaticResource HeaderButton}" /><Button x:Name="CloseButton" DockPanel.Dock="Right" Content="✕" ToolTip="스톱워치 닫기" AutomationProperties.Name="스톱워치 닫기" Style="{StaticResource HeaderButton}" /><Button x:Name="PinButton" DockPanel.Dock="Right" Content="📌" ToolTip="고정" AutomationProperties.Name="고정" Style="{StaticResource HeaderButton}" /><TextBlock Style="{StaticResource HeaderGrip}" /><TextBlock Text="스톱워치" Style="{StaticResource HeaderTitle}" /></DockPanel>
+        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="{StaticResource HeaderHeight}"
+                   Background="{DynamicResource HeaderFill}">
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource HeaderDestructiveButton}"
+                    Content="&#xE8BB;" ToolTip="스톱워치 닫기" AutomationProperties.Name="스톱워치 닫기" />
+            <Button x:Name="OpacityButton" DockPanel.Dock="Right" Style="{StaticResource HeaderOpacityButton}" />
+            <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="&#xE718;" ToolTip="고정" AutomationProperties.Name="고정" />
+            <TextBlock Style="{StaticResource HeaderGrip}" />
+            <TextBlock Text="스톱워치" Style="{StaticResource HeaderTitle}" />
+        </DockPanel>
         <StackPanel Margin="12,16,10,12"><TextBlock x:Name="StopwatchText" Text="00:00.00" FontSize="34" FontFamily="{StaticResource MonoFont}" HorizontalAlignment="Center" AutomationProperties.AutomationId="StopwatchText" /><UniformGrid Columns="2" Margin="0,10,0,0"><Button x:Name="StartButton" Content="시작" Style="{StaticResource AccentButton}" Margin="0,0,4,0" /><Button x:Name="ResetButton" Content="초기화" Margin="4,0,0,0" /></UniformGrid></StackPanel>
     </DockPanel>
 </local:EdgeWindow>

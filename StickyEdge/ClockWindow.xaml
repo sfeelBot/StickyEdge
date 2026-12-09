@@ -1,10 +1,14 @@
 <local:EdgeWindow x:Class="StickyEdge.ClockWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:StickyEdge" Title="세계 시계">
     <DockPanel>
-        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="{StaticResource HeaderHeight}">
-            <Button x:Name="OpacityButton" DockPanel.Dock="Right" Content="◐" ToolTip="투명도" AutomationProperties.Name="투명도" Style="{StaticResource HeaderButton}" />
-            <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="✕" ToolTip="세계 시계 닫기" AutomationProperties.Name="세계 시계 닫기" Style="{StaticResource HeaderButton}" />
-            <Button x:Name="PinButton" DockPanel.Dock="Right" Content="📌" ToolTip="고정" AutomationProperties.Name="고정" Style="{StaticResource HeaderButton}" />
-            <TextBlock Style="{StaticResource HeaderGrip}" /><TextBlock Text="세계 시계" Style="{StaticResource HeaderTitle}" />
+        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="{StaticResource HeaderHeight}"
+                   Background="{DynamicResource HeaderFill}">
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource HeaderDestructiveButton}"
+                    Content="&#xE8BB;" ToolTip="세계 시계 닫기" AutomationProperties.Name="세계 시계 닫기" />
+            <Button x:Name="OpacityButton" DockPanel.Dock="Right" Style="{StaticResource HeaderOpacityButton}" />
+            <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="&#xE718;" ToolTip="고정" AutomationProperties.Name="고정" />
+            <TextBlock Style="{StaticResource HeaderGrip}" />
+            <TextBlock Text="세계 시계" Style="{StaticResource HeaderTitle}" />
         </DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="12,6,10,6"><Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="6,0,0,0" Focusable="False" /><ComboBox x:Name="AddCombo" IsEditable="True" IsTextSearchEnabled="False" MaxDropDownHeight="300" AutomationProperties.Name="도시 검색 및 추가" /></DockPanel>
         <StackPanel x:Name="ZonesHost" Margin="12,6,6,0" />
