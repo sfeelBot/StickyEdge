@@ -16,6 +16,8 @@ namespace StickyEdge
         private static AppState? _state; // null until loaded: never save what we could not read
         private static DispatcherTimer? _saveTimer;
         private static System.Windows.Forms.NotifyIcon? _tray;
+        private static System.Windows.Forms.ToolStripMenuItem? _clockItem;
+        private static ClockWindow? _clock;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -38,10 +40,14 @@ namespace StickyEdge
             _saveTimer.Tick += (_, _) => SaveNow();
 
             foreach (var note in _state.Notes) Open(note);
+            if (_state.Clock.Enabled) ShowClock();
 
             var menu = new System.Windows.Forms.ContextMenuStrip();
             menu.Items.Add("새 글 메모", null, (_, _) => AddNote("text"));
             menu.Items.Add("새 체크리스트", null, (_, _) => AddNote("check"));
+            _clockItem = new System.Windows.Forms.ToolStripMenuItem("시계 위젯 켜기/끄기", null,
+                (_, _) => SetClockEnabled(!_state.Clock.Enabled)) { Checked = _state.Clock.Enabled };
+            menu.Items.Add(_clockItem);
             menu.Items.Add("종료", null, (_, _) => Shutdown());
             _tray = new System.Windows.Forms.NotifyIcon
             {
@@ -80,6 +86,32 @@ namespace StickyEdge
             if (_state == null) return;
             _state.Notes.RemoveAll(n => n.Id == id);
             SaveNow();
+        }
+
+        // Tray toggle and the clock window's close button.
+        public static void SetClockEnabled(bool on)
+        {
+            if (_state == null || _state.Clock.Enabled == on) return;
+            if (on)
+            {
+                _state.Clock.Y = FreeY(); // re-enabling finds a slot not covered by a note
+                _state.Clock.Enabled = true;
+                ShowClock();
+            }
+            else
+            {
+                _state.Clock.Enabled = false;
+                _clock?.Close();
+            }
+            if (_clockItem != null) _clockItem.Checked = on;
+            SaveNow();
+        }
+
+        private static void ShowClock()
+        {
+            _clock = new ClockWindow(_state!.Clock);
+            _clock.Closed += (_, _) => _clock = null;
+            _clock.Show();
         }
 
         // Debounced: restart the 500ms timer on every edit.

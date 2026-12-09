@@ -84,7 +84,7 @@ namespace StickyEdge
             _hideTimer.Tick += (_, _) =>
             {
                 _hideTimer.Stop();
-                if (_logic.ShouldHide()) { _logic.Hide(); Apply(); }
+                if (_logic.ShouldHide() && !KeepShown) { _logic.Hide(); Apply(); }
             };
             SizeChanged += (_, _) => Top = ClampTop(Top);
         }
@@ -94,8 +94,20 @@ namespace StickyEdge
             _logic.TogglePin();
             Apply();
             RaiseLayoutChanged();
-            // Unpinned with the pointer already gone: start the normal hide countdown.
-            if (!Pinned && !IsMouseOver) { _logic.PointerLeave(); _hideTimer.Stop(); _hideTimer.Start(); }
+            HideSoon();
+        }
+
+        // Subclasses veto auto-hide while this is true (e.g. a ComboBox drop-down is open:
+        // its popup is a separate window, so the pointer "leaves" while still using it).
+        protected virtual bool KeepShown => false;
+
+        // Not pinned and the pointer already gone: start the normal hide countdown.
+        protected void HideSoon()
+        {
+            if (Pinned || IsMouseOver) return;
+            _logic.PointerLeave();
+            _hideTimer.Stop();
+            _hideTimer.Start();
         }
 
         // Move XAML/child content into the sliding panel, keeping _root as the window content.

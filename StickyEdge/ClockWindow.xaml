@@ -1,0 +1,35 @@
+<local:EdgeWindow x:Class="StickyEdge.ClockWindow"
+                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:local="clr-namespace:StickyEdge"
+                  Title="시계">
+    <local:EdgeWindow.Resources>
+        <!-- Dark placeholder look; Task 6 restyles. -->
+        <SolidColorBrush x:Key="StripBrush" Color="#4A90E2" />
+        <SolidColorBrush x:Key="PanelBackground" Color="#262A30" />
+    </local:EdgeWindow.Resources>
+    <DockPanel TextElement.Foreground="#EEEEEE">
+        <DockPanel x:Name="Header" DockPanel.Dock="Top" Height="26" Background="#22FFFFFF">
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Foreground="#EEEEEE" Content="✕" ToolTip="시계 위젯 끄기" AutomationProperties.Name="시계 끄기" />
+            <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource HeaderButton}"
+                    Content="📌" ToolTip="고정" AutomationProperties.Name="고정" />
+            <TextBlock Text="세계 시계" Margin="8,0" VerticalAlignment="Center" />
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="8,4,8,8">
+            <TextBlock x:Name="StopwatchText" Text="00:00.00" FontSize="34" FontFamily="Consolas"
+                       HorizontalAlignment="Center" AutomationProperties.AutomationId="StopwatchText" />
+            <UniformGrid Columns="2" Margin="0,4,0,0">
+                <Button x:Name="StartButton" Content="시작" Margin="0,0,2,0" Focusable="False" />
+                <Button x:Name="ResetButton" Content="초기화" Margin="2,0,0,0" Focusable="False" />
+            </UniformGrid>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="8,4">
+            <Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="4,0,0,0" Padding="8,0"
+                    Focusable="False" />
+            <ComboBox x:Name="AddCombo" DisplayMemberPath="DisplayName" MaxDropDownHeight="300"
+                      AutomationProperties.Name="도시 추가" />
+        </DockPanel>
+        <StackPanel x:Name="ZonesHost" Margin="8,4,8,0" />
+    </DockPanel>
+</local:EdgeWindow>
