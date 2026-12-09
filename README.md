@@ -21,7 +21,7 @@ Always-on-top sticky notes for Windows that hide at either screen edge and slide
 
 ## 사용법
 
-1. [Releases](https://github.com/sfeelBot/StickyEdge/releases/latest)에서 `StickyEdge-v0.1.0-win-x64.zip`을 받아 압축을 풀고 `StickyEdge.exe`를 실행합니다. .NET 설치는 필요 없습니다.
+1. [최신 릴리스](https://github.com/sfeelBot/StickyEdge/releases/latest)에서 Windows x64 ZIP을 받아 압축을 풀고 `StickyEdge.exe`를 실행합니다. .NET 설치는 필요 없습니다. 한국어 사용법 PPT는 ZIP 안과 릴리스의 별도 에셋에서 열 수 있습니다.
 2. 처음 실행하면 아무 창도 없고 **트레이 아이콘**만 생깁니다. 보이지 않으면 작업 표시줄의 `^` 안쪽을 확인하세요.
 3. 트레이 아이콘을 우클릭해 **새 글 메모**, **새 체크리스트**, **세계 시계·스톱워치·타이머 켜기/끄기**, **종료**를 고릅니다.
 4. 종료는 트레이 메뉴에서만 됩니다. Alt+F4로는 창이 닫히지 않습니다.
@@ -41,6 +41,16 @@ dotnet test StickyEdge.Tests
 # 단일 exe로 배포
 dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
+
+### 릴리스 에셋 만들기
+
+기능이나 조작법이 바뀌면 `scripts/guide/generate.cjs`의 슬라이드를 최신 동작에 맞춰 수정합니다. Windows에서 .NET 9 SDK와 Node.js를 준비한 뒤 아래 명령에 배포할 버전을 넣습니다.
+
+```powershell
+.\scripts\Build-Release.ps1 -Version 0.4.0
+```
+
+스크립트는 테스트를 실행한 후 같은 버전의 Windows x64 ZIP과 한국어 사용법 PPT를 `publish/`에 생성합니다. GitHub 릴리스에 두 파일을 모두 첨부합니다. ZIP에도 같은 PPT가 들어 있습니다.
 
 ## 메모 모아보기와 편집
 

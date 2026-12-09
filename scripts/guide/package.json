@@ -1,0 +1,9 @@
+{
+  "name": "stickyedge-release-guide",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "jszip": "3.10.2",
+    "pptxgenjs": "4.0.1"
+  }
+}

@@ -60,6 +60,7 @@ dotnet run --project StickyEdge
 3. `README.md` is updated for user-visible changes.
 4. **`docs/features.html` is updated** (see below).
 5. A short report: what changed, commands and output, what was not verified, concerns.
+6. For user-visible changes, update the Korean release guide in `scripts/guide/generate.cjs`. Build release assets together with `scripts/Build-Release.ps1` so the executable and the standalone and bundled guide use the same version.
 
 ## History (local, git-ignored): `history/`
 
