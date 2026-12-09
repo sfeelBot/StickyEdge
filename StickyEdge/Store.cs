@@ -53,7 +53,10 @@ namespace StickyEdge
         }
 
         // A hand-edited 0 would make a layered window invisible and click-through, so unrecoverable.
-        public static double ClampOpacity(double o) => double.IsNaN(o) ? 1.0 : Math.Clamp(o, 0.4, 1.0);
+        // 40% whole-window opacity failed WCAG AA for note text over a white desktop.
+        // Migrate the old lowest saved value to the accessible floor while keeping
+        // intermediate and normal values unchanged.
+        public static double ClampOpacity(double o) => double.IsNaN(o) ? 1.0 : Math.Clamp(o <= 0.4 ? 0.95 : o, 0.4, 1.0);
         public static double ClampFontSize(double size) => double.IsNaN(size) ? 14 : Math.Clamp(size, 10, 32);
 
         public void Save(AppState s)

@@ -129,10 +129,10 @@
 <body>
   <header class="hero">
     <div class="wrap">
-      <p class="eyebrow">StickyEdge · v0.1.0 출시 기능</p>
+      <p class="eyebrow">StickyEdge · 현재 구현 기능</p>
       <h1>화면 끝에 붙여 두는<br>작은 메모와 위젯</h1>
       <p class="lead">StickyEdge는 Windows 화면 왼쪽 또는 오른쪽 가장자리에 메모와 위젯을 숨겨 두었다가, 필요할 때 살짝 꺼내 쓰는 스티커 메모 앱입니다.</p>
-      <span class="status">현재 문서의 기능은 v0.1.0 기준입니다</span>
+      <span class="status">v0.1~v0.3 구현분을 설명합니다</span>
     </div>
   </header>
 
@@ -179,7 +179,7 @@
       <div class="feature-grid">
         <article class="card feature-card" style="--accent: var(--yellow-strip); --tint: var(--yellow)"><div class="icon">✎</div><h3>글 메모</h3><p>짧은 생각이나 할 일을 자유롭게 적습니다. 굵게와 10~32px 글씨 크기를 메모 전체에 적용할 수 있습니다.</p></article>
         <article class="card feature-card" style="--accent: var(--green-strip); --tint: var(--green)"><div class="icon">✓</div><h3>체크리스트</h3><p>항목을 추가하고 완료한 항목을 체크합니다. 굵게와 글씨 크기는 모든 항목에 적용됩니다.</p></article>
-        <article class="card feature-card" style="--accent: var(--blue-strip); --tint: var(--blue)"><div class="icon">◷</div><h3>시계 위젯</h3><p>세계 시계와 스톱워치를 한 창에서 확인합니다.</p></article>
+        <article class="card feature-card" style="--accent: var(--blue-strip); --tint: var(--blue)"><div class="icon">◷</div><h3>위젯</h3><p>세계 시계, 스톱워치, 타이머를 각각의 창으로 사용합니다.</p></article>
       </div>
       <div class="save-grid" style="margin-top: 16px">
         <div class="card"><h3>세계 시계</h3><p>처음에는 서울·도쿄·뉴욕·런던이 표시됩니다. 검색창에 한글·영문 도시명이나 국가명을 입력해 도시를 추가하거나 삭제할 수 있습니다. 부다페스트(헝가리)와 쿠알라룸푸르(말레이시아)도 지원합니다.</p></div>
@@ -207,7 +207,7 @@
     <section aria-labelledby="tray">
       <div class="section-head"><h2 id="tray">트레이 메뉴</h2><p class="kicker">앱을 닫는 방법도 한 곳에 있습니다</p></div>
       <div class="tray" aria-label="트레이 메뉴 항목">
-        <span class="tray-item">새 글 메모</span><span class="tray-item">새 체크리스트</span><span class="tray-item">시계 위젯 켜기/끄기</span><span class="tray-item">종료</span>
+        <span class="tray-item">새 글 메모</span><span class="tray-item">새 체크리스트</span><span class="tray-item">세계 시계 켜기/끄기</span><span class="tray-item">스톱워치 켜기/끄기</span><span class="tray-item">타이머 켜기/끄기</span><span class="tray-item">종료</span>
       </div>
       <p class="callout" style="margin: 16px 0 0"><strong>처음 실행할 때</strong> 창 대신 트레이 아이콘이 생깁니다. 아이콘이 보이지 않으면 작업 표시줄의 <code>^</code> 안쪽을 확인하세요. 창은 <code>Alt+F4</code>로 닫히지 않으며, 종료는 트레이 메뉴에서 합니다.</p>
     </section>
@@ -222,30 +222,26 @@
     </section>
 
     <section aria-labelledby="limits">
-      <div class="section-head"><h2 id="limits">알려진 제한</h2><p class="kicker">v0.1.0에서 확인된 범위</p></div>
+      <div class="section-head"><h2 id="limits">알려진 제한</h2><p class="kicker">현재 확인된 범위</p></div>
       <ul class="limits">
         <li>주 모니터의 작업 영역에서 왼쪽·오른쪽 가장자리를 지원합니다. 보조 모니터는 지원하지 않습니다.</li>
         <li>화면 배율 125%·150%에서는 직접 확인하지 못했습니다. 100%에서만 확인했습니다.</li>
         <li>작업 영역이 작고 창을 많이 띄우면(5개 안팎) 색 띠가 겹칠 수 있습니다.</li>
         <li>체크리스트에서 한글 입력 중 Enter 동작은 직접 테스트하지 못했습니다.</li>
-        <li>시작 시 자동 실행, 동기화, 서식 있는 글은 제공하지 않습니다.</li>
+        <li>시작 시 자동 실행과 동기화는 제공하지 않습니다.</li>
       </ul>
     </section>
 
     <section class="planned" aria-labelledby="planned">
-      <h2 id="planned">다음 버전 예정</h2>
-      <p>아래 항목은 계획된 기능이며 v0.1.0에 포함되지 않았습니다.</p>
+      <h2 id="planned">아직 제공하지 않는 기능</h2>
+      <p>다음 항목은 현재 코드에 포함되지 않았습니다.</p>
       <ul>
-        <li><strong>더 빠른 숨김</strong> — 마우스를 벗어난 뒤 대기 시간을 줄입니다.</li>
-        <li><strong>v0.3 Task 3 출시됨</strong> — 왼쪽·오른쪽 가장자리, 자유 배치와 40 DIP 자동 스냅을 제공합니다.</li>
-        <li><strong>메모 제목</strong> — 메모를 제목으로 구분합니다.</li>
-        <li><strong>창별 투명도</strong> — 창마다 불투명도를 조절합니다.</li>
-        <li><strong>위젯 분리</strong> — 세계 시계·스톱워치·타이머를 각각의 위젯으로 제공합니다.</li>
-        <li><strong>도시 검색</strong> — 출시됨. 세계 시계 검색창에서 한글·영문 도시와 국가를 찾아 추가합니다.</li>
+        <li><strong>자동 실행</strong> — Windows 로그인 시 자동으로 시작하지 않습니다.</li>
+        <li><strong>동기화</strong> — 여러 PC 사이의 상태 동기화는 제공하지 않습니다.</li>
       </ul>
     </section>
   </main>
 
-  <footer><div class="wrap">StickyEdge v0.1.0 · Windows용 스티커 메모와 위젯</div></footer>
+  <footer><div class="wrap">StickyEdge · Windows용 스티커 메모와 위젯</div></footer>
 </body>
 </html>

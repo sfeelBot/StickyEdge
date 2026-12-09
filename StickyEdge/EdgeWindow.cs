@@ -23,7 +23,7 @@ namespace StickyEdge
         private const double BodyRadius = 8;
 
         // Window opacity steps (whole window, strip included); the opacity button cycles through them.
-        private static readonly double[] OpacitySteps = { 1.0, 0.85, 0.7, 0.55, 0.4 };
+        private static readonly double[] OpacitySteps = { 1.0, 0.85, 0.7, 0.55, 0.95 };
 
         // Set before Application.Shutdown (tray exit, session end, crash) so OnClosing lets windows go.
         public static bool AppExiting { get; set; }

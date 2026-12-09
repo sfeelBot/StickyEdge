@@ -22,7 +22,7 @@ namespace StickyEdge
         public EdgeSide Side { get; set; } = EdgeSide.Right;
         public bool Pinned { get; set; }
         public string Title { get; set; } = "";
-        public double Opacity { get; set; } = 1.0; // whole window, strip included; Store clamps to 0.4..1.0
+        public double Opacity { get; set; } = 1.0; // whole window, strip included; legacy 0.4 is migrated to 0.95
         public bool Bold { get; set; }
         public double FontSize { get; set; } = 14;
     }

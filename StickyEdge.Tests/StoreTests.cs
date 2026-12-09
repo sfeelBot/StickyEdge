@@ -133,9 +133,9 @@ namespace StickyEdge.Tests
                                  "\"Clock\":{\"Opacity\":-1}}");
             var r = new Store(P).Load();
             Assert.Equal("", r.Notes[0].Title);
-            Assert.Equal(0.4, r.Notes[0].Opacity);
+            Assert.Equal(0.95, r.Notes[0].Opacity);
             Assert.Equal(1.0, r.Notes[1].Opacity);
-            Assert.Equal(0.4, r.Clock.Opacity);
+            Assert.Equal(0.95, r.Clock.Opacity);
         }
 
         [Fact]
