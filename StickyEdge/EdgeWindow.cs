@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -9,7 +10,7 @@ using System.Windows.Threading;
 
 namespace StickyEdge
 {
-    // Transparent layered window that hides at either edge of the primary monitor.
+    // Transparent layered window that hides at either edge of its current monitor.
     // Only Panel is painted; transparent pixels pass clicks to the desktop.
     // XAML subclasses use <local:EdgeWindow> as root; their content is moved into Panel.
     public abstract class EdgeWindow : Window
@@ -34,10 +35,17 @@ namespace StickyEdge
         private readonly TranslateTransform _slide = new TranslateTransform();
         private readonly Grid _root = new Grid();
         private readonly ContentPresenter _body = new ContentPresenter();
-        private readonly double _panelWidth;
+        protected const double MinimumNoteWidth = 244;
+        private const double MinimumNoteHeight = 132;
+        private const double AutoNoteMaxHeight = 360;
+        private double _preferredWidth;
+        private double? _preferredHeight;
+        private Thumb? _resizeGrip;
+        private bool _dragging;
+        private DesktopMonitor _monitor;
         private EdgeSide _side;
         private double _freeLeft;
-        private Rect _workArea;
+        private Rect WorkArea => _monitor.WorkArea;
         private ButtonBase? _pinButton, _opacityButton;
         private readonly Border _grip;
         private readonly Border _strip, _bodyBox, _bodyEdge;
@@ -54,13 +62,14 @@ namespace StickyEdge
         public double Y => Top;
         public double X => _freeLeft;
         public EdgeSide Side => _side;
+        public string MonitorName => _monitor.Name;
 
         // Raised when Y or Pinned changes (for persistence).
         public event EventHandler? LayoutChanged;
 
-        protected EdgeWindow(double width, double x, double y, EdgeSide side = EdgeSide.Right)
+        protected EdgeWindow(double width, double x, double y, EdgeSide side = EdgeSide.Right, string? monitorName = null)
         {
-            _panelWidth = width;
+            _preferredWidth = width;
             _side = side;
             AllowsTransparency = true;
             WindowStyle = WindowStyle.None;
@@ -71,10 +80,13 @@ namespace StickyEdge
             ShowActivated = false;
             SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.Manual;
-            Width = width;
-            var wa = SystemParameters.WorkArea;
-            _workArea = wa;
-            _freeLeft = x == 0 ? EdgeGeometry.DockLeft(side, wa, width) : EdgeGeometry.ClampX(x, wa, width);
+            var displays = MonitorLayout.Read();
+            bool legacyPosition = x == 0 && monitorName == null;
+            _monitor = legacyPosition ? Array.Find(displays, display => display.Primary) :
+                MonitorLayout.Select(displays, new Point(x + width / 2, y), monitorName);
+            var wa = WorkArea;
+            FitToMonitor();
+            _freeLeft = legacyPosition ? EdgeGeometry.DockLeft(side, wa, Width) : EdgeGeometry.ClampX(x, wa, Width);
             Top = EdgeGeometry.ClampY(y, wa, StripHeight);
 
             SetResourceReference(FontFamilyProperty, "UiFont");
@@ -112,7 +124,7 @@ namespace StickyEdge
             panel.Children.Add(_strip);
             panel.Children.Add(_bodyBox);
             Panel = panel;
-            SetSide(x == 0 ? side : EdgeGeometry.NearestSide(_freeLeft, wa, width));
+            SetSide(legacyPosition ? side : EdgeGeometry.NearestSide(_freeLeft, wa, Width));
             _root.UseLayoutRounding = true; // crisp 12 DIP strip at 125%/150%
             _root.ClipToBounds = true;
             _root.Children.Add(panel);
@@ -121,6 +133,11 @@ namespace StickyEdge
             MovePanel(HiddenPanelLeft(wa), animate: false);
 
             MouseEnter += (_, _) => ShowOnHover();
+            AddHandler(PreviewMouseRightButtonDownEvent, new MouseButtonEventHandler((_, _) =>
+            {
+                ShowOnHover(fromRightClick: true);
+            }), true);
+            AddHandler(ContextMenuService.ContextMenuClosingEvent, new ContextMenuEventHandler((_, _) => HideSoon()), true);
             MouseMove += (_, _) => { if (_logic.Mode == EdgeMode.Hidden) ShowOnHover(); };
             MouseLeave += (_, _) => { _logic.PointerLeave(); _hideTimer.Stop(); _hideTimer.Start(); };
             // Only a text box with focus keeps the panel open; buttons, checkboxes etc. do not.
@@ -136,12 +153,26 @@ namespace StickyEdge
             _hideTimer.Tick += (_, _) =>
             {
                 _hideTimer.Stop();
-                if (_returningToFreePosition || IsMouseCaptureWithin || !_logic.ShouldHide() || KeepShown) return;
-                _pointerAtHide = PointToScreen(Mouse.GetPosition(this));
+                if (_logic.Mode != EdgeMode.Shown) return;
+                // Capture and WPF hover state can stay stale while the pointer is over another HWND.
+                if (GetAsyncKeyState(0x02) < 0 || Mouse.Captured is MenuBase or MenuItem ||
+                    _returningToFreePosition || IsMouseCaptureWithin || KeepShown)
+                {
+                    _hideTimer.Start();
+                    return;
+                }
+                var pointer = ReadCursorPosition();
+                if (!IsMouseOver || !ContainsPointer(pointer)) _logic.PointerLeave();
+                if (!_logic.ShouldHide())
+                {
+                    _hideTimer.Start();
+                    return;
+                }
+                _pointerAtHide = pointer;
                 _logic.Hide();
                 Apply();
             };
-            SizeChanged += (_, _) => Top = ClampTop(Top);
+            SizeChanged += (_, _) => { if (!_dragging) Top = ClampTop(Top); };
 
             // Work area changes (taskbar move, dock/undock, resolution, RDP): re-dock to the new edge.
             // Both events are static: unsubscribe on Closed or every closed window leaks.
@@ -151,19 +182,28 @@ namespace StickyEdge
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += onDisplay;
             Closed += (_, _) =>
             {
+                _hideTimer.Stop();
                 SystemParameters.StaticPropertyChanged -= onParams;
                 Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= onDisplay;
             };
         }
 
-        private void ShowOnHover()
+        private void ShowOnHover(bool fromRightClick = false)
         {
             bool hidden = _logic.Mode == EdgeMode.Hidden;
+            var pointer = ReadCursorPosition();
+            if (!ContainsPointer(pointer)) return;
             // The strip can slide under a stationary cursor as the panel finishes hiding.
-            if (hidden && _pointerAtHide == PointToScreen(Mouse.GetPosition(this))) return;
-            _hideTimer.Stop();
+            if (hidden && !fromRightClick && _pointerAtHide == pointer) return;
             _logic.PointerEnter();
             if (hidden) Apply();
+            if (!Pinned) _hideTimer.Start();
+        }
+
+        private bool ContainsPointer(Point screenPoint)
+        {
+            var local = PointFromScreen(screenPoint);
+            return local.X >= 0 && local.X < ActualWidth && local.Y >= 0 && local.Y < ActualHeight;
         }
 
         private void SetSide(EdgeSide side)
@@ -173,6 +213,12 @@ namespace StickyEdge
             DockPanel.SetDock(_strip, left ? Dock.Right : Dock.Left);
             _strip.BorderThickness = left ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0);
             _strip.CornerRadius = left ? new CornerRadius(0, BodyRadius, BodyRadius, 0) : new CornerRadius(BodyRadius, 0, 0, BodyRadius);
+            if (_resizeGrip != null)
+            {
+                _resizeGrip.HorizontalAlignment = left ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                _resizeGrip.Cursor = left ? Cursors.SizeNWSE : Cursors.SizeNESW;
+                _resizeGrip.FlowDirection = left ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            }
             UpdateBodyCorners();
         }
 
@@ -189,14 +235,85 @@ namespace StickyEdge
 
         private void Redock()
         {
-            var wa = SystemParameters.WorkArea;
-            _freeLeft = IsDocked
-                ? EdgeGeometry.DockLeft(_side, wa, _panelWidth)
-                : EdgeGeometry.ClampX(_freeLeft, wa, _panelWidth);
-            _workArea = wa;
-            SetSide(EdgeGeometry.NearestSide(_freeLeft, wa, _panelWidth));
-            MovePanel(_logic.Mode == EdgeMode.Hidden ? HiddenPanelLeft(wa) : _freeLeft, animate: false);
-            Top = ClampTop(Top);
+            if (_dragging) return;
+            bool docked = IsDocked;
+            var oldArea = WorkArea;
+            var monitor = MonitorLayout.Select(MonitorLayout.Read(), new Point(_freeLeft + Width / 2, Top), MonitorName);
+            if (monitor == _monitor) return;
+            _monitor = monitor;
+            FitToMonitor();
+            _freeLeft = docked ? EdgeGeometry.DockLeft(_side, WorkArea, Width) :
+                EdgeGeometry.ClampX(WorkArea.Left + _freeLeft - oldArea.Left, WorkArea, Width);
+            Top = ClampTop(WorkArea.Top + Top - oldArea.Top);
+            SetSide(EdgeGeometry.NearestSide(_freeLeft, WorkArea, Width));
+            MovePanel(_logic.Mode == EdgeMode.Hidden ? HiddenPanelLeft(WorkArea) : _freeLeft, animate: false);
+        }
+
+        private void FitToMonitor()
+        {
+            Width = Math.Min(_preferredWidth, WorkArea.Width);
+            MaxHeight = _resizeGrip != null && !_preferredHeight.HasValue
+                ? Math.Min(AutoNoteMaxHeight, WorkArea.Height)
+                : WorkArea.Height;
+            if (_preferredHeight is double height)
+            {
+                SizeToContent = SizeToContent.Manual;
+                Height = Math.Min(height, MaxHeight);
+            }
+        }
+
+        protected void EnableNoteResize(double? initialHeight, Action<double, double> rememberSize)
+        {
+            _preferredHeight = initialHeight is double height && double.IsFinite(height)
+                ? Math.Max(MinimumNoteHeight, height) : null;
+            _resizeGrip = new Thumb
+            {
+                Style = (Style)FindResource("NoteResizeGrip"),
+                VerticalAlignment = VerticalAlignment.Bottom,
+                ToolTip = "끌어서 메모 크기 조절"
+            };
+            System.Windows.Automation.AutomationProperties.SetName(_resizeGrip, "메모 크기 조절");
+            var layer = new Grid();
+            _bodyBox.Child = null;
+            layer.Children.Add(_bodyEdge);
+            layer.Children.Add(_resizeGrip);
+            _bodyBox.Child = layer;
+            FitToMonitor();
+            SetSide(_side);
+            MovePanel(HiddenPanelLeft(WorkArea), animate: false);
+
+            Point pointer = default;
+            Rect size = Rect.Empty;
+            bool fromLeft = false;
+            bool resized = false;
+            _resizeGrip.DragStarted += (_, _) =>
+            {
+                pointer = PointToScreen(Mouse.GetPosition(this));
+                size = new Rect(Left, Top, Width, Math.Max(ActualHeight, StripHeight));
+                fromLeft = _side == EdgeSide.Right;
+                resized = false;
+            };
+            _resizeGrip.DragDelta += (_, _) =>
+            {
+                var offset = (PointToScreen(Mouse.GetPosition(this)) - pointer) / MonitorLayout.Scale;
+                var target = EdgeGeometry.ResizeNote(size, offset, WorkArea, fromLeft, MinimumNoteWidth, MinimumNoteHeight);
+                if (!resized && Math.Abs(target.Width - size.Width) < 1 && Math.Abs(target.Height - size.Height) < 1) return;
+                resized = true;
+                _preferredWidth = target.Width;
+                _preferredHeight = target.Height;
+                FitToMonitor();
+                _freeLeft = target.Left;
+                MovePanel(_freeLeft, animate: false);
+            };
+            _resizeGrip.DragCompleted += (_, _) =>
+            {
+                if (resized)
+                {
+                    rememberSize(Width, Height);
+                    RaiseLayoutChanged();
+                }
+                HideSoon();
+            };
         }
 
         // Alt+F4 / WM_CLOSE would destroy a note with no way back: only ForceClose or app exit close.
@@ -221,8 +338,17 @@ namespace StickyEdge
         }
 
         private const int GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80;
-        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+        [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out CursorPoint point);
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int virtualKey);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CursorPoint { public int X, Y; }
+
+        private Point ReadCursorPosition() => GetCursorPos(out var point)
+            ? new Point(point.X, point.Y)
+            : PointToScreen(Mouse.GetPosition(this));
 
         public void TogglePin()
         {
@@ -279,13 +405,14 @@ namespace StickyEdge
             {
                 if (!handle.IsMouseCaptured) return;
                 var offset = PointToScreen(e.GetPosition(this)) - pointerStart;
-                var dpi = VisualTreeHelper.GetDpi(this);
-                double dx = offset.X / dpi.DpiScaleX, dy = offset.Y / dpi.DpiScaleY;
+                double scale = MonitorLayout.Scale;
+                double dx = offset.X / scale, dy = offset.Y / scale;
                 if (!moved && Math.Abs(dx) < SystemParameters.MinimumHorizontalDragDistance &&
                     Math.Abs(dy) < SystemParameters.MinimumVerticalDragDistance) return;
                 moved = true;
-                MovePanel(EdgeGeometry.ClampX(windowStart.X + dx, _workArea, _panelWidth), animate: false);
-                Top = ClampTop(windowStart.Y + dy);
+                _dragging = true;
+                MovePanel(windowStart.X + dx, animate: false);
+                Top = windowStart.Y + dy;
             };
             handle.MouseLeftButtonUp += (_, e) =>
             {
@@ -299,10 +426,16 @@ namespace StickyEdge
                 if (moved)
                 {
                     moved = false;
-                    var x = Left;
-                    EdgeGeometry.TrySnap(ref x, _workArea, _panelWidth);
+                    _dragging = false;
+                    var pointer = PointToScreen(Mouse.GetPosition(this));
+                    double scale = MonitorLayout.Scale;
+                    _monitor = MonitorLayout.Select(MonitorLayout.Read(), new Point(pointer.X / scale, pointer.Y / scale));
+                    FitToMonitor();
+                    var x = EdgeGeometry.ClampX(Left, WorkArea, Width);
+                    EdgeGeometry.TrySnap(ref x, WorkArea, Width);
                     _freeLeft = x;
-                    SetSide(EdgeGeometry.NearestSide(x, _workArea, _panelWidth));
+                    Top = ClampTop(Top);
+                    SetSide(EdgeGeometry.NearestSide(x, WorkArea, Width));
                     MovePanel(x, animate: false);
                     RaiseLayoutChanged();
                 }
@@ -312,20 +445,20 @@ namespace StickyEdge
 
         private double ClampTop(double top)
         {
-            var wa = SystemParameters.WorkArea;
-            return EdgeGeometry.ClampY(top, wa, Math.Max(ActualHeight, StripHeight));
+            double height = SizeToContent == SizeToContent.Manual ? Height : ActualHeight;
+            return EdgeGeometry.ClampY(top, WorkArea, Math.Max(height, StripHeight));
         }
 
         private double HiddenPanelLeft(Rect workArea) =>
-            EdgeGeometry.DockLeft(_side, workArea, _panelWidth) +
-            EdgeGeometry.HiddenOffset(_side, _panelWidth, StripWidth);
+            EdgeGeometry.DockLeft(_side, workArea, Width) +
+            EdgeGeometry.HiddenOffset(_side, Width, StripWidth);
 
-        private bool IsDocked => Math.Abs(_freeLeft - EdgeGeometry.DockLeft(_side, _workArea, _panelWidth)) < 0.5;
+        private bool IsDocked => Math.Abs(_freeLeft - EdgeGeometry.DockLeft(_side, WorkArea, Width)) < 0.5;
 
         private void PositionPanel(double panelLeft)
         {
             // Clip only the portion crossing the edge of the work area.
-            double windowLeft = EdgeGeometry.ClampX(panelLeft, _workArea, _panelWidth);
+            double windowLeft = _dragging ? panelLeft : EdgeGeometry.ClampX(panelLeft, WorkArea, Width);
             if (Left != windowLeft) Left = windowLeft;
             _slide.X = panelLeft - windowLeft;
         }
@@ -364,7 +497,7 @@ namespace StickyEdge
         private void Apply()
         {
             bool hide = _logic.Mode == EdgeMode.Hidden;
-            MovePanel(hide ? HiddenPanelLeft(_workArea) : _freeLeft,
+            MovePanel(hide ? HiddenPanelLeft(WorkArea) : _freeLeft,
                 animate: SystemParameters.ClientAreaAnimation);
             UpdatePinLook();
         }

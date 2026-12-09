@@ -7,6 +7,37 @@ namespace StickyEdge.Tests
     public class EdgeLogicTests
     {
         [Fact]
+        public void DisplaySelectionSupportsNegativeAndStackedCoordinates()
+        {
+            var primary = new DesktopMonitor("primary", new Rect(0, 0, 1920, 1080), new Rect(0, 0, 1920, 1032), true);
+            var left = new DesktopMonitor("left", new Rect(-1280, 0, 1280, 1024), new Rect(-1280, 0, 1280, 984), false);
+            var upper = new DesktopMonitor("upper", new Rect(0, -900, 1600, 900), new Rect(0, -900, 1600, 860), false);
+            var right = new DesktopMonitor("right", new Rect(1920, 0, 1600, 900), new Rect(1920, 0, 1600, 860), false);
+            DesktopMonitor[] monitors = { primary, left, upper, right };
+
+            Assert.Equal(left, MonitorLayout.Select(monitors, new Point(-60, 500)));
+            Assert.Equal(upper, MonitorLayout.Select(monitors, new Point(0, -30)));
+            Assert.Equal(right, MonitorLayout.Select(monitors, new Point(1920, 40)));
+            Assert.Equal(upper, MonitorLayout.Select(monitors, new Point(0, 0), "upper"));
+            Assert.Equal(primary, MonitorLayout.Select(new[] { primary }, new Point(-1000, 500), "left"));
+            Assert.Equal(-260, EdgeGeometry.DockLeft(EdgeSide.Right, left.WorkArea, 260));
+            Assert.Equal(1920, EdgeGeometry.DockLeft(EdgeSide.Left, right.WorkArea, 260));
+            Assert.Equal(-900, EdgeGeometry.ClampY(-920, upper.WorkArea, 160));
+        }
+
+        [Theory]
+        [InlineData(false, 1000, 220)]
+        [InlineData(true, 1100, 120)]
+        public void NoteResizeKeepsStationaryEdgeAndFitsWorkArea(bool fromLeft, double expectedLeft, double expectedWidth)
+        {
+            var size = EdgeGeometry.ResizeNote(new Rect(1000, 100, 220, 200), new Vector(100, 800),
+                new Rect(0, 0, 1220, 600), fromLeft, 110, 132);
+            Assert.Equal(expectedLeft, size.Left);
+            Assert.Equal(expectedWidth, size.Width);
+            Assert.Equal(500, size.Height);
+        }
+
+        [Fact]
         public void Enter_ShowsFromHidden()
         {
             var e = new EdgeLogic();

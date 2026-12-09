@@ -25,6 +25,9 @@ namespace StickyEdge
         public string Color { get; set; } = "";
         public double Y { get; set; }
         public double X { get; set; }
+        public string? MonitorName { get; set; }
+        public double? Width { get; set; }
+        public double? Height { get; set; }
         public EdgeSide Side { get; set; } = EdgeSide.Right;
         public bool Pinned { get; set; }
         public string Title { get; set; } = "";
@@ -40,6 +43,7 @@ namespace StickyEdge
         public bool Enabled { get; set; }
         public double Y { get; set; } = 40;
         public double X { get; set; }
+        public string? MonitorName { get; set; }
         public EdgeSide Side { get; set; } = EdgeSide.Right;
         public bool Pinned { get; set; }
         public double Opacity { get; set; } = 1.0;

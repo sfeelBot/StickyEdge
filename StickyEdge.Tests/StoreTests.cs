@@ -108,6 +108,26 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void RoundTrip_KeepsMonitorAndNoteSizeWithVirtualCoordinates()
+        {
+            var state = new AppState();
+            state.Notes.Add(new NoteData { X = -550, Y = 120, MonitorName = "left", Width = 360, Height = 280 });
+            state.Timer.MonitorName = "upper";
+            state.Timer.Y = -600;
+            var store = new Store(P);
+            store.Save(state);
+
+            var saved = store.Load();
+            var note = Assert.Single(saved.Notes);
+            Assert.Equal("left", note.MonitorName);
+            Assert.Equal(-550, note.X);
+            Assert.Equal(360, note.Width);
+            Assert.Equal(280, note.Height);
+            Assert.Equal("upper", saved.Timer.MonitorName);
+            Assert.Equal(-600, saved.Timer.Y);
+        }
+
+        [Fact]
         public void Load_MigratesLegacyWholeNoteBoldAndIgnoresOldFontSize()
         {
             Directory.CreateDirectory(_dir);

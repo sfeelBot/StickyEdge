@@ -11,6 +11,8 @@
             <TextBlock Text="세계 시계" Style="{StaticResource HeaderTitle}" />
         </DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="12,6,10,6"><Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="6,0,0,0" Focusable="False" /><ComboBox x:Name="AddCombo" IsEditable="True" IsTextSearchEnabled="False" MaxDropDownHeight="300" AutomationProperties.Name="도시 검색 및 추가" /></DockPanel>
-        <StackPanel x:Name="ZonesHost" Margin="12,6,6,0" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="12,6,6,0">
+            <StackPanel x:Name="ZonesHost" />
+        </ScrollViewer>
     </DockPanel>
 </local:EdgeWindow>

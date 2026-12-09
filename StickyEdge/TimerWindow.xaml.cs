@@ -11,10 +11,10 @@ namespace StickyEdge
     {
         public const double WidgetWidth = 240;
         private readonly TimerData _data; private readonly TimerModel _timer = new(); private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(50) }; private bool _alerted;
-        public TimerWindow(TimerData data) : base(WidgetWidth, data.X, data.Y, data.Side)
+        public TimerWindow(TimerData data) : base(WidgetWidth, data.X, data.Y, data.Side, data.MonitorName)
         {
             InitializeComponent(); _data = data; if (data.Pinned) TogglePin(); WindowOpacity = data.Opacity;
-            LayoutChanged += (_, _) => { _data.X = X; _data.Y = Y; _data.Side = Side; _data.Pinned = Pinned; _data.Opacity = WindowOpacity; App.SaveSoon(); };
+            LayoutChanged += (_, _) => { _data.X = X; _data.Y = Y; _data.Side = Side; _data.MonitorName = MonitorName; _data.Pinned = Pinned; _data.Opacity = WindowOpacity; App.SaveSoon(); };
             AttachDragHandle(Header); AttachPinButton(PinButton); AttachOpacityButton(OpacityButton); CloseButton.Click += (_, _) => App.SetWidgetEnabled("timer", false);
             _timer.SetDuration(TimeSpan.FromSeconds(Math.Clamp(data.Seconds, 1, 5999))); DurationBox.Text = Format(_timer.Duration);
             SetButton.Click += (_, _) => SetFromBox(); OneButton.Click += (_, _) => SetPreset(60); FiveButton.Click += (_, _) => SetPreset(300); TenButton.Click += (_, _) => SetPreset(600);

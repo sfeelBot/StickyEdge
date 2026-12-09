@@ -251,6 +251,31 @@
         <Setter Property="MaxLength" Value="100" />
     </Style>
 
+    <Style x:Key="NoteResizeGrip" TargetType="Thumb">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="Surface" Background="Transparent" CornerRadius="{StaticResource ControlRadius}">
+                        <Path Data="M 6,15 L 15,6 M 10,15 L 15,10" Stroke="{DynamicResource InkMutedBrush}"
+                              StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stretch="None" IsHitTestVisible="False" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverFill}" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource PressedFill}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="NoteEditor" TargetType="RichTextBox">
         <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
         <Setter Property="CaretBrush" Value="{DynamicResource InkBrush}" />

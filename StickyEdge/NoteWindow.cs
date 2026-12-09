@@ -25,18 +25,26 @@ namespace StickyEdge
 
         protected NoteData Note { get; }
 
-        protected NoteWindow(NoteData note) : base(NoteWidth, note.X, note.Y, note.Side)
+        protected NoteWindow(NoteData note, double? defaultHeight = null)
+            : base(note.Width is double width && double.IsFinite(width) ? Math.Max(MinimumNoteWidth, width) : NoteWidth,
+                note.X, note.Y, note.Side, note.MonitorName)
         {
             Note = note;
             Note.Color = NoteColors.All[NoteColors.IndexOf(note.Color)];
             ApplyColor();
             WindowOpacity = note.Opacity;
+            EnableNoteResize(note.Height ?? defaultHeight, (width, height) =>
+            {
+                Note.Width = width;
+                Note.Height = height;
+            });
             if (note.Pinned) TogglePin();
             LayoutChanged += (_, _) =>
             {
                 Note.Y = Y;
                 Note.X = X;
                 Note.Side = Side;
+                Note.MonitorName = MonitorName;
                 Note.Pinned = Pinned;
                 Note.Opacity = WindowOpacity;
                 App.SaveSoon();

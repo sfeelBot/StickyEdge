@@ -22,6 +22,16 @@ namespace StickyEdge
         public static double HiddenOffset(EdgeSide side, double width, double stripWidth) =>
             (side == EdgeSide.Left ? -1 : 1) * (width - stripWidth);
 
+        public static Rect ResizeNote(Rect start, Vector offset, Rect workArea, bool fromLeft,
+            double minWidth, double minHeight)
+        {
+            double maxWidth = Math.Max(1, fromLeft ? start.Right - workArea.Left : workArea.Right - start.Left);
+            double maxHeight = Math.Max(1, workArea.Bottom - start.Top);
+            double width = Math.Clamp(start.Width + (fromLeft ? -offset.X : offset.X), Math.Min(minWidth, maxWidth), maxWidth);
+            double height = Math.Clamp(start.Height + offset.Y, Math.Min(minHeight, maxHeight), maxHeight);
+            return new Rect(fromLeft ? start.Right - width : start.Left, start.Top, width, height);
+        }
+
         public static bool TrySnap(ref double x, Rect workArea, double width, double threshold = SnapDistance)
         {
             var left = Math.Abs(x - workArea.Left);

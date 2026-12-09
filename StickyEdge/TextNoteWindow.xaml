@@ -17,7 +17,7 @@
             <TextBox x:Name="TitleBox" Style="{StaticResource HeaderTitleBox}" Tag="제목"
                      AutomationProperties.Name="제목" />
         </DockPanel>
-        <local:BoldTextBox x:Name="Body" Style="{StaticResource NoteEditor}" Height="160" Margin="12,8,10,10"
+        <local:BoldTextBox x:Name="Body" Style="{StaticResource NoteEditor}" Margin="12,8,10,16"
                            AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
                            AutomationProperties.Name="내용" />
     </DockPanel>

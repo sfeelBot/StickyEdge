@@ -8,10 +8,10 @@ namespace StickyEdge
     {
         public const double WidgetWidth = 240;
         private readonly WidgetData _data; private readonly StopwatchModel _stopwatch = new(); private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(50) };
-        public StopwatchWindow(WidgetData data) : base(WidgetWidth, data.X, data.Y, data.Side)
+        public StopwatchWindow(WidgetData data) : base(WidgetWidth, data.X, data.Y, data.Side, data.MonitorName)
         {
             InitializeComponent(); _data = data; if (data.Pinned) TogglePin(); WindowOpacity = data.Opacity;
-            LayoutChanged += (_, _) => { _data.X = X; _data.Y = Y; _data.Side = Side; _data.Pinned = Pinned; _data.Opacity = WindowOpacity; App.SaveSoon(); };
+            LayoutChanged += (_, _) => { _data.X = X; _data.Y = Y; _data.Side = Side; _data.MonitorName = MonitorName; _data.Pinned = Pinned; _data.Opacity = WindowOpacity; App.SaveSoon(); };
             AttachDragHandle(Header); AttachPinButton(PinButton); AttachOpacityButton(OpacityButton); CloseButton.Click += (_, _) => App.SetWidgetEnabled("stopwatch", false);
             StartButton.Click += (_, _) =>
             {

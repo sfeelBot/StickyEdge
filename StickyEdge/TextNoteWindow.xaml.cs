@@ -2,7 +2,7 @@ namespace StickyEdge
 {
     public partial class TextNoteWindow : NoteWindow
     {
-        public TextNoteWindow(NoteData note) : base(note)
+        public TextNoteWindow(NoteData note) : base(note, defaultHeight: 220)
         {
             InitializeComponent();
             Body.LoadText(note.Text, note.BoldSpans);

@@ -171,7 +171,7 @@ namespace StickyEdge
             if (on)
             {
                 // Allocate a slot only for a widget without a saved horizontal position.
-                if (data.X == 0 && data.Side == EdgeSide.Right)
+                if (data.X == 0 && data.Side == EdgeSide.Right && data.MonitorName == null)
                 {
                     double width = kind switch
                     {
@@ -249,8 +249,9 @@ namespace StickyEdge
         // onto the same Top and those strips overlap; add scrolling/columns if that many notes matter.
         private static double FreeY()
         {
-            var taken = Current.Windows.OfType<EdgeWindow>().Select(w => w.Top).ToList();
-            double y = SystemParameters.WorkArea.Top + 40;
+            var primary = MonitorLayout.Read().First(display => display.Primary);
+            var taken = Current.Windows.OfType<EdgeWindow>().Where(w => w.MonitorName == primary.Name).Select(w => w.Top).ToList();
+            double y = primary.WorkArea.Top + 40;
             while (taken.Any(t => Math.Abs(t - y) < SlotStep)) y += SlotStep;
             return y;
         }
