@@ -12,6 +12,8 @@ namespace StickyEdge
     {
         private DispatcherTimer? _syncTimer;
         private static bool _syncRunning;
+        private static Window? _queuedSync;
+        private static readonly Dictionary<(string Folder, string Id), DateTimeOffset> _deferredConflicts = new();
         internal static string? SyncFolder => _state?.SyncFolder;
         internal static bool HasSyncFolders => _state != null && (_state.SyncFolder != null ||
             _state.Notes.Any(note => note.SyncFolder != null) || _state.DeletedNoteFolders.Count > 0);
@@ -33,7 +35,7 @@ namespace StickyEdge
                 MessageBox.Show(owner, "동기화가 끝난 뒤 다시 시도해 주세요.", "StickyEdge");
                 return;
             }
-            _state.SyncFolder = Path.Combine(picker.FolderName, "StickyEdge Notes");
+            NoteSyncRouting.SetDefaultFolder(_state, Path.Combine(picker.FolderName, "StickyEdge Notes"));
             SaveSoon();
             await SyncNotes(owner);
         }
@@ -46,53 +48,121 @@ namespace StickyEdge
                 MessageBox.Show(owner, "동기화가 끝난 뒤 다시 시도해 주세요.", "StickyEdge");
                 return;
             }
-            _state.SyncFolder = null;
+            NoteSyncRouting.SetDefaultFolder(_state, null);
             SaveSoon();
         }
 
-        internal static async Task SyncNotes(Window? reportTo = null)
+        internal static async void SaveNoteShortcut(Window owner)
         {
-            if (_state == null || _syncRunning) return;
-            var batches = NoteSyncRouting.Partition(_state);
-            if (batches.Count == 0)
+            SaveNow();
+            await SyncNotes(owner, retryConflicts: true);
+        }
+
+        internal static async Task SyncNotes(Window? reportTo = null, bool retryConflicts = false)
+        {
+            if (_state == null || EdgeWindow.AppExiting) return;
+            if (retryConflicts) _deferredConflicts.Clear();
+            if (_syncRunning)
             {
-                if (reportTo?.IsVisible == true)
-                    MessageBox.Show(reportTo, "동기화할 폴더가 없습니다.", "StickyEdge");
+                if (reportTo != null) _queuedSync = reportTo;
                 return;
             }
             _syncRunning = true;
             try
             {
-                var results = await Task.Run(() => NoteSyncRouting.ExchangeAll(batches));
-                if (EdgeWindow.AppExiting || _state == null) return;
-                int changed = 0;
-                foreach (var result in results.Where(result => result.Error == null))
-                    foreach (var change in result.Changes)
-                        if (ReceiveRevision(result.Folder, change)) changed++;
-                if (changed > 0)
+                do
                 {
-                    SaveSoon();
-                    _notesWindow?.Refresh();
+                    _queuedSync = null;
+                    await SyncPass(_state, reportTo);
+                    reportTo = _queuedSync;
                 }
-                if (reportTo?.IsVisible == true)
-                {
-                    int failed = results.Count(result => result.Error != null);
-                    string message = failed == 0
-                        ? "폴더 동기화를 마쳤습니다."
-                        : $"{results.Count - failed}개 폴더는 동기화했고, {failed}개 폴더는 읽거나 쓰지 못했습니다.";
-                    MessageBox.Show(reportTo, message, "StickyEdge");
-                }
+                while (reportTo != null && !EdgeWindow.AppExiting);
             }
             finally { _syncRunning = false; }
         }
 
-        private static bool ReceiveRevision(string folder, NoteRevision change)
+        private static async Task SyncPass(AppState state, Window? reportTo)
         {
-            if (_state == null || !NoteSyncRouting.CanApplyIncoming(_state, folder, change)) return false;
+            var batches = NoteSyncRouting.Partition(state);
+            if (batches.Count == 0) return;
+            var results = await Task.Run(() => NoteSyncRouting.ExchangeAll(batches));
+            if (EdgeWindow.AppExiting) return;
+
+            bool refresh = false;
+            var conflicts = new List<(string Folder, NoteRevision Local, NoteRevision Remote)>();
+            foreach (var result in results)
+            {
+                foreach (var exchange in result.Exchanges)
+                {
+                    var key = (result.Folder, exchange.Remote.Id);
+                    if (exchange.Decision == SyncDecision.Conflict)
+                    {
+                        if (!_deferredConflicts.TryGetValue(key, out var version) || version != exchange.Remote.Version)
+                            conflicts.Add((result.Folder, exchange.Local!, exchange.Remote));
+                        continue;
+                    }
+
+                    _deferredConflicts.Remove(key);
+                    bool received = exchange.Decision == SyncDecision.Receive;
+                    bool changed = received
+                        ? ReceiveRevision(result.Folder, exchange.Remote, exchange.Local)
+                        : NoteSyncRouting.RecordBase(state, result.Folder, exchange.Local!, exchange.Remote.Version);
+                    if (changed) SaveSoon();
+                    refresh |= received && changed;
+                }
+            }
+
+            if (refresh) _notesWindow?.Refresh();
+            foreach (var conflict in conflicts)
+            {
+                await ResolveConflict(state, conflict.Folder, conflict.Local, conflict.Remote);
+                if (EdgeWindow.AppExiting) return;
+            }
+            int failed = results.Count(result => result.Error != null);
+            if (reportTo != null && failed > 0)
+                ShowSyncError(reportTo, $"{failed}개 공유 폴더를 읽거나 쓰지 못했습니다.");
+        }
+
+        private static async Task ResolveConflict(AppState state, string folder, NoteRevision local, NoteRevision remote)
+        {
+            if (!NoteSyncRouting.MatchesLocal(state, folder, local)) return;
+            var key = (folder, remote.Id);
+            var dialog = new SyncConflictDialog(local, remote);
+            dialog.ShowDialog();
+            if (EdgeWindow.AppExiting) return;
+            _deferredConflicts[key] = remote.Version;
+            if (dialog.KeepMine is not bool keepMine || !NoteSyncRouting.MatchesLocal(state, folder, local)) return;
+            try
+            {
+                var choice = await Task.Run(() => NoteFolderSync.Resolve(folder, local, remote, keepMine, DateTimeOffset.UtcNow));
+                if (EdgeWindow.AppExiting || choice == null) return;
+                bool changed = keepMine
+                    ? NoteSyncRouting.RecordBase(state, folder, local, choice.Version)
+                    : ReceiveRevision(folder, choice, local);
+                if (!changed) return;
+                _deferredConflicts.Remove(key);
+                SaveSoon();
+                _notesWindow?.Refresh();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+            {
+                if (!EdgeWindow.AppExiting) ShowSyncError(null, "공유 폴더에 접근하지 못했습니다. 다시 동기화해 주세요.");
+            }
+        }
+
+        private static void ShowSyncError(Window? owner, string message)
+        {
+            if (owner?.IsVisible == true) MessageBox.Show(owner, message, "StickyEdge");
+            else MessageBox.Show(message, "StickyEdge");
+        }
+
+        private static bool ReceiveRevision(string folder, NoteRevision change, NoteRevision? expected)
+        {
+            if (_state == null || !NoteSyncRouting.CanApplyIncoming(_state, folder, change, expected)) return false;
             var existing = _state.Notes.FirstOrDefault(note => string.Equals(note.Id, change.Id, StringComparison.OrdinalIgnoreCase));
             var display = Current.Windows.OfType<NoteWindow>().FirstOrDefault(window => window.Entry == existing);
             display?.ForceClose();
-            if (!NoteSyncRouting.ApplyIncoming(_state, folder, change)) return false;
+            if (!NoteSyncRouting.ApplyIncoming(_state, folder, change, expected)) return false;
             var target = _state.Notes.FirstOrDefault(note => string.Equals(note.Id, change.Id, StringComparison.OrdinalIgnoreCase));
             if (display != null && target != null && !target.Closed) Open(target);
             return true;
@@ -120,7 +190,11 @@ namespace StickyEdge
             }
             _syncRunning = true;
             try { await ChangeNoteSyncFoldersCore(owner, notes, requestedOverride); }
-            finally { _syncRunning = false; }
+            finally
+            {
+                _syncRunning = false;
+                if (_queuedSync is Window queued) await SyncNotes(queued);
+            }
         }
 
         private static async Task ChangeNoteSyncFoldersCore(Window owner, IEnumerable<NoteData> notes, string? requestedOverride)
@@ -144,11 +218,11 @@ namespace StickyEdge
                 switch (results[index])
                 {
                     case NoteMoveResult.Moved:
-                        moves[index].Note.SyncFolder = targetOverride;
+                        SetNoteFolder(moves[index].Note, moves[index].Source, destination, targetOverride);
                         moved++;
                         break;
                     case NoteMoveResult.SourceCleanupFailed when destination != null:
-                        moves[index].Note.SyncFolder = targetOverride;
+                        SetNoteFolder(moves[index].Note, moves[index].Source, destination, targetOverride);
                         moved++;
                         leftovers++;
                         break;
@@ -164,6 +238,12 @@ namespace StickyEdge
                 : $"{moved}개를 변경했고, {failed}개는 최신 파일 또는 폴더 오류 때문에 기존 설정을 유지했습니다." +
                   (leftovers > 0 ? $" 이전 폴더에 지우지 못한 파일 {leftovers}개가 남았습니다." : "");
             MessageBox.Show(owner, message, "StickyEdge");
+        }
+
+        private static void SetNoteFolder(NoteData note, string? source, string? destination, string? folderOverride)
+        {
+            if (!NoteSyncRouting.SameFolder(source, destination)) note.SyncedVersion = null;
+            note.SyncFolder = folderOverride;
         }
     }
 }

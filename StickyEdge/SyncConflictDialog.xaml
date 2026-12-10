@@ -1,0 +1,21 @@
+<Window x:Class="StickyEdge.SyncConflictDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="공유 메모 충돌" Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        Topmost="True" ShowInTaskbar="False" WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource UiFont}" Background="{DynamicResource LibraryBackground}"
+        Foreground="{DynamicResource InkBrush}">
+    <StackPanel Margin="20" FocusManager.FocusedElement="{Binding ElementName=Later}">
+        <TextBlock x:Name="NoteTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="이 PC와 공유 폴더에서 같은 메모가 변경되었습니다." Margin="0,6,0,14" TextWrapping="Wrap" />
+        <TextBlock Text="내 버전" FontWeight="SemiBold" />
+        <TextBlock x:Name="Mine" Margin="0,4,0,12" TextWrapping="Wrap" />
+        <TextBlock Text="폴더 버전" FontWeight="SemiBold" />
+        <TextBlock x:Name="Theirs" Margin="0,4,0,16" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="내 버전 유지" Click="ChooseMine" Margin="0,0,6,0" />
+            <Button Content="폴더 버전 사용" Click="ChooseTheirs" Margin="0,0,6,0" />
+            <Button x:Name="Later" Content="나중에" IsDefault="True" IsCancel="True" Click="Defer" />
+        </StackPanel>
+    </StackPanel>
+</Window>

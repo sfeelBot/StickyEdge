@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace StickyEdge
 {
     public sealed record FolderSyncBatch(string Folder, IReadOnlyList<NoteRevision> Revisions);
-    public sealed record FolderSyncResult(string Folder, IReadOnlyList<NoteRevision> Changes, Exception? Error);
+    public sealed record FolderSyncResult(string Folder, IReadOnlyList<NoteExchange> Exchanges, Exception? Error);
 
     public static class NoteSyncRouting
     {
@@ -26,11 +26,17 @@ namespace StickyEdge
                 string? folder = state.DeletedNoteFolders.TryGetValue(deleted.Key, out var recorded)
                     ? recorded : state.SyncFolder;
                 if (folder != null && Guid.TryParse(deleted.Key, out _))
-                    revisions.Add((folder, new NoteRevision(deleted.Key, deleted.Value, null)));
+                    revisions.Add((folder, new NoteRevision(deleted.Key, deleted.Value, null)
+                    {
+                        BaseVersion = state.DeletedNoteSyncedVersions.TryGetValue(deleted.Key, out var basis) ? basis : null
+                    }));
             }
-            return revisions.GroupBy(item => Canonical(item.Folder), StringComparer.OrdinalIgnoreCase)
+            var batches = revisions.GroupBy(item => Canonical(item.Folder), StringComparer.OrdinalIgnoreCase)
                 .Select(group => new FolderSyncBatch(group.First().Folder, group.Select(item => item.Revision).ToArray()))
-                .ToArray();
+                .ToList();
+            if (state.SyncFolder is string defaultFolder && !batches.Any(batch => SameFolder(batch.Folder, defaultFolder)))
+                batches.Add(new(defaultFolder, Array.Empty<NoteRevision>()));
+            return batches;
         }
 
         public static IReadOnlyList<FolderSyncResult> ExchangeAll(IEnumerable<FolderSyncBatch> batches)
@@ -38,10 +44,15 @@ namespace StickyEdge
             var results = new List<FolderSyncResult>();
             foreach (var batch in batches)
             {
-                try { results.Add(new(batch.Folder, NoteFolderSync.Exchange(batch.Folder, batch.Revisions), null)); }
+                var exchanges = new List<NoteExchange>();
+                try
+                {
+                    NoteFolderSync.Exchange(batch.Folder, batch.Revisions, exchanges);
+                    results.Add(new(batch.Folder, exchanges, null));
+                }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or JsonException)
                 {
-                    results.Add(new(batch.Folder, Array.Empty<NoteRevision>(), error));
+                    results.Add(new(batch.Folder, exchanges, error));
                 }
             }
             return results;
@@ -52,14 +63,59 @@ namespace StickyEdge
             string? folder = EffectiveFolder(note, state.SyncFolder);
             state.Notes.Remove(note);
             if (!Guid.TryParse(note.Id, out _)) return;
-            state.DeletedNotes[note.Id] = deletedAt;
+            state.DeletedNotes[note.Id] = NoteFolderSync.NextVersion(deletedAt, note.UpdatedAt);
+            if (note.SyncedVersion is DateTimeOffset basis) state.DeletedNoteSyncedVersions[note.Id] = basis;
             if (folder == null || SameFolder(folder, state.SyncFolder)) state.DeletedNoteFolders.Remove(note.Id);
             else state.DeletedNoteFolders[note.Id] = folder;
         }
 
-        public static bool CanApplyIncoming(AppState state, string folder, NoteRevision change)
+        public static void SetDefaultFolder(AppState state, string? folder)
         {
-            var existing = state.Notes.FirstOrDefault(note => string.Equals(note.Id, change.Id, StringComparison.OrdinalIgnoreCase));
+            if (!SameFolder(state.SyncFolder, folder))
+            {
+                foreach (var note in state.Notes.Where(note => note.SyncFolder == null)) note.SyncedVersion = null;
+                foreach (string id in state.DeletedNoteSyncedVersions.Keys.ToArray())
+                    if (!state.DeletedNoteFolders.ContainsKey(id)) state.DeletedNoteSyncedVersions.Remove(id);
+            }
+            state.SyncFolder = folder;
+        }
+
+        public static bool MatchesLocal(AppState state, string folder, NoteRevision expected)
+        {
+            var note = Find(state, expected.Id);
+            if (note != null)
+                return expected.Content != null && note.UpdatedAt == expected.Version &&
+                    note.SyncedVersion == expected.BaseVersion && SameFolder(EffectiveFolder(note, state.SyncFolder), folder);
+
+            return expected.Content == null && state.DeletedNotes.TryGetValue(expected.Id, out var version) &&
+                version == expected.Version && SameFolder(DeletedFolder(state, expected.Id), folder) &&
+                (state.DeletedNoteSyncedVersions.TryGetValue(expected.Id, out var basis) ? (DateTimeOffset?)basis : null) == expected.BaseVersion;
+        }
+
+        public static bool RecordBase(AppState state, string folder, NoteRevision sent, DateTimeOffset version)
+        {
+            var note = Find(state, sent.Id);
+            bool matches = MatchesLocal(state, folder, sent);
+            if (note != null && SameFolder(EffectiveFolder(note, state.SyncFolder), folder))
+            {
+                if (note.SyncedVersion == version && (!matches || note.UpdatedAt == version)) return false;
+                note.SyncedVersion = version;
+                if (matches) note.UpdatedAt = version;
+                else if (note.UpdatedAt == version) note.UpdatedAt = NoteFolderSync.NextVersion(version, version);
+                return true;
+            }
+            if (!state.DeletedNotes.TryGetValue(sent.Id, out var deleted) || !SameFolder(DeletedFolder(state, sent.Id), folder))
+                return false;
+            state.DeletedNoteSyncedVersions[sent.Id] = version;
+            if (matches) state.DeletedNotes[sent.Id] = version;
+            else if (deleted == version) state.DeletedNotes[sent.Id] = NoteFolderSync.NextVersion(version, version);
+            return true;
+        }
+
+        public static bool CanApplyIncoming(AppState state, string folder, NoteRevision change, NoteRevision? expected = null)
+        {
+            if (expected != null) return MatchesLocal(state, folder, expected);
+            var existing = Find(state, change.Id);
             bool wasDeleted = existing == null && state.DeletedNotes.ContainsKey(change.Id);
             string? effective = existing == null
                 ? state.DeletedNoteFolders.TryGetValue(change.Id, out var deletedFolder)
@@ -76,14 +132,15 @@ namespace StickyEdge
             return !state.DeletedNotes.TryGetValue(change.Id, out var deleted) || deleted < change.Version;
         }
 
-        public static bool ApplyIncoming(AppState state, string folder, NoteRevision change)
+        public static bool ApplyIncoming(AppState state, string folder, NoteRevision change, NoteRevision? expected = null)
         {
-            if (!CanApplyIncoming(state, folder, change)) return false;
-            var existing = state.Notes.FirstOrDefault(note => string.Equals(note.Id, change.Id, StringComparison.OrdinalIgnoreCase));
+            if (!CanApplyIncoming(state, folder, change, expected)) return false;
+            var existing = Find(state, change.Id);
             if (change.Content == null)
             {
                 if (existing != null) state.Notes.Remove(existing);
                 state.DeletedNotes[change.Id] = change.Version;
+                state.DeletedNoteSyncedVersions[change.Id] = change.Version;
                 if (SameFolder(folder, state.SyncFolder)) state.DeletedNoteFolders.Remove(change.Id);
                 else state.DeletedNoteFolders[change.Id] = folder;
                 return true;
@@ -96,11 +153,19 @@ namespace StickyEdge
             };
             NoteFolderSync.Apply(target, change.Content);
             target.UpdatedAt = change.Version;
+            target.SyncedVersion = change.Version;
             state.DeletedNotes.Remove(change.Id);
             state.DeletedNoteFolders.Remove(change.Id);
+            state.DeletedNoteSyncedVersions.Remove(change.Id);
             if (existing == null) state.Notes.Add(target);
             return true;
         }
+
+        private static NoteData? Find(AppState state, string id) =>
+            state.Notes.FirstOrDefault(note => string.Equals(note.Id, id, StringComparison.OrdinalIgnoreCase));
+
+        private static string? DeletedFolder(AppState state, string id) =>
+            state.DeletedNoteFolders.TryGetValue(id, out var folder) ? folder : state.SyncFolder;
 
         public static bool SameFolder(string? left, string? right) => left == null && right == null ||
             left != null && right != null && string.Equals(Canonical(left), Canonical(right), StringComparison.OrdinalIgnoreCase);

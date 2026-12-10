@@ -40,6 +40,8 @@ namespace StickyEdge
         public double Opacity { get; set; } = 1.0; // whole window, strip included; legacy 0.4 is migrated to 0.95
         public bool Closed { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DateTimeOffset? SyncedVersion { get; set; }
         public string? SourceTitle { get; set; }
         public string? SourceApplication { get; set; }
         public string? SourceUrl { get; set; }
@@ -91,6 +93,8 @@ namespace StickyEdge
         public string? SyncFolder { get; set; }
         public Dictionary<string, DateTimeOffset> DeletedNotes { get; set; } = new();
         public Dictionary<string, string> DeletedNoteFolders { get; set; } = new();
+        public Dictionary<string, DateTimeOffset> DeletedNoteSyncedVersions { get; set; } = new();
+        public Guid ClientId { get; set; } = Guid.NewGuid();
         public List<NoteData> Notes { get; set; } = new();
         public ClockData Clock { get; set; } = new();
         public WidgetData Stopwatch { get; set; } = new();

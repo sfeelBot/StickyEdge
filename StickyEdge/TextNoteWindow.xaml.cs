@@ -14,6 +14,7 @@ namespace StickyEdge
                 App.NoteChanged(Note);
             };
             WireMedia(MediaHost);
+            WireEditingStatus(EditingStatus);
             WireHeader(Header, TitleBox, PinButton, ColorButton, OpacityButton, CloseButton);
         }
     }

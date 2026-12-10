@@ -58,7 +58,9 @@ namespace StickyEdge
 
         internal static void NoteChanged(NoteData note)
         {
-            note.UpdatedAt = DateTimeOffset.UtcNow;
+            note.UpdatedAt = NoteFolderSync.NextVersion(DateTimeOffset.UtcNow, note.UpdatedAt);
+            if (NoteSyncRouting.EffectiveFolder(note, SyncFolder) != null)
+                Current.Windows.OfType<NoteWindow>().FirstOrDefault(window => window.Entry == note && window.IsActive)?.MarkEditing();
             _notesWindow?.Refresh();
             SaveSoon();
         }
@@ -165,6 +167,9 @@ namespace StickyEdge
                 case Key.N: AddNote("text"); return true;
                 case Key.H: ShowNotes(); return true;
                 case Key.F: ShowNotes(search: true); return true;
+                case Key.S:
+                    if (!e.IsRepeat) SaveNoteShortcut(window);
+                    return true;
                 case Key.W when window is NoteWindow note: CloseNote(note); return true;
                 case Key.W: window.Close(); return true;
                 case Key.D when window is NoteWindow note: DeleteNote(note.Entry, window); return true;

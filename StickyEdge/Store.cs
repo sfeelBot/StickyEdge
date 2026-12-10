@@ -25,6 +25,8 @@ namespace StickyEdge
                 s.Notes ??= new();
                 s.DeletedNotes ??= new();
                 s.DeletedNoteFolders ??= new();
+                s.DeletedNoteSyncedVersions ??= new();
+                if (s.ClientId == Guid.Empty) s.ClientId = Guid.NewGuid();
                 s.NotifiedUpdateVersions ??= new();
                 s.DeclinedReleaseUpgrades ??= new();
                 s.Clock ??= new();

@@ -17,7 +17,7 @@ namespace StickyEdge
             InitializeComponent();
             foreach (var item in note.Items) AddRow(item);
             NewItem.LoadText("");
-            NewItem.TextChanged += (_, _) => UpdateNewItemHint();
+            NewItem.TextChanged += (_, _) => { UpdateNewItemHint(); MarkEditing(); };
             NewItem.IsKeyboardFocusWithinChanged += (_, _) => UpdateNewItemHint();
             NewItem.PreviewKeyDown += (_, e) =>
             {
@@ -32,6 +32,7 @@ namespace StickyEdge
                 App.NoteChanged(Note);
             };
             WireMedia(MediaHost);
+            WireEditingStatus(EditingStatus);
             WireHeader(Header, TitleBox, PinButton, ColorButton, OpacityButton, CloseButton);
         }
 

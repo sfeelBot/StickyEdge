@@ -17,6 +17,8 @@
             <TextBox x:Name="TitleBox" Style="{StaticResource HeaderTitleBox}" Tag="제목"
                      AutomationProperties.Name="제목" />
         </DockPanel>
+        <TextBlock x:Name="EditingStatus" DockPanel.Dock="Top" Margin="12,4,10,0" Visibility="Collapsed"
+                   FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
         <ScrollViewer DockPanel.Dock="Top" MaxHeight="72" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <WrapPanel x:Name="MediaHost" Margin="10,4,6,0" Visibility="Collapsed" />
         </ScrollViewer>

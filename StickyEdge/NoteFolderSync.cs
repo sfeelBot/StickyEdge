@@ -3,21 +3,37 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace StickyEdge
 {
-    public sealed record NoteRevision(string Id, DateTimeOffset Version, NoteData? Content);
+    public sealed record NoteRevision(string Id, DateTimeOffset Version, NoteData? Content)
+    {
+        [JsonIgnore]
+        public DateTimeOffset? BaseVersion { get; init; }
+    }
+
+    public enum SyncDecision { Unchanged, Publish, Receive, RecordBase, Conflict }
+    public sealed record NoteExchange(NoteRevision? Local, NoteRevision Remote, SyncDecision Decision);
     public enum NoteMoveResult { Moved, SourceIsNewer, DestinationIsNewer, DestinationUnavailable, SourceCleanupFailed }
 
     public static class NoteFolderSync
     {
         public static NoteRevision Snapshot(NoteData note)
         {
-            var content = new NoteData { Id = note.Id };
+            var content = CopyContent(note);
+            content.Id = note.Id;
+            return new(note.Id, note.UpdatedAt, content) { BaseVersion = note.SyncedVersion };
+        }
+
+        private static NoteData CopyContent(NoteData note)
+        {
+            var content = new NoteData();
             Apply(content, note);
-            content.Items = note.Items.Select(item => new CheckItem { Text = item.Text, Done = item.Done, BoldSpans = item.BoldSpans }).ToList();
-            content.Attachments = note.Attachments?.ToList();
-            return new(note.Id, note.UpdatedAt, content);
+            content.BoldSpans = note.BoldSpans?.ToList();
+            content.StyledSpans = note.StyledSpans?.ToList();
+            content.BulletParagraphs = note.BulletParagraphs?.ToList();
+            return content;
         }
 
         public static void Apply(NoteData target, NoteData content)
@@ -26,8 +42,10 @@ namespace StickyEdge
             target.Title = content.Title ?? "";
             target.Text = content.Text ?? "";
             target.Color = NoteColors.All[NoteColors.IndexOf(content.Color)];
-            target.Items = content.Items?.Where(item => item != null).ToList() ?? new();
-            foreach (var item in target.Items) item.Text ??= "";
+            target.Items = content.Items?.Where(item => item != null).Select(item => new CheckItem
+            {
+                Text = item.Text ?? "", Done = item.Done, BoldSpans = item.BoldSpans?.ToList()
+            }).ToList() ?? new();
             target.BoldSpans = content.BoldSpans;
             target.StyledSpans = content.StyledSpans;
             target.BulletParagraphs = content.BulletParagraphs;
@@ -38,12 +56,54 @@ namespace StickyEdge
             target.SourceUrl = content.SourceUrl;
         }
 
+        public static SyncDecision Decide(NoteRevision local, NoteRevision remote)
+        {
+            if (local.BaseVersion is not DateTimeOffset basis)
+            {
+                if (local.Version > remote.Version) return SyncDecision.Publish;
+                return local.Version < remote.Version ? SyncDecision.Receive : SyncDecision.RecordBase;
+            }
+
+            bool localChanged = local.Version != basis;
+            bool remoteChanged = remote.Version != basis;
+            if (!localChanged) return remoteChanged ? SyncDecision.Receive : SyncDecision.Unchanged;
+            if (!remoteChanged) return SyncDecision.Publish;
+            return SameContent(local.Content, remote.Content) ? SyncDecision.RecordBase : SyncDecision.Conflict;
+        }
+
+        private static bool SameContent(NoteData? left, NoteData? right)
+        {
+            if (left == null || right == null) return left == right;
+            return JsonSerializer.SerializeToUtf8Bytes(CopyContent(left)).AsSpan()
+                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(CopyContent(right)));
+        }
+
+        internal static DateTimeOffset NextVersion(DateTimeOffset now, DateTimeOffset previous) =>
+            now > previous ? now : previous.ToUniversalTime().AddTicks(1);
+
+        public static NoteRevision? Resolve(string folder, NoteRevision local, NoteRevision remote, bool keepMine, DateTimeOffset now)
+        {
+            string path = Path.Combine(folder, local.Id + ".stickyedge.json");
+            var current = Read(path);
+            if (current?.Version != remote.Version || !SameContent(current.Content, remote.Content)) return null;
+            if (!keepMine) return current;
+            var chosen = local with { Version = NextVersion(now, remote.Version) };
+            Write(path, chosen);
+            return chosen;
+        }
+
         public static IReadOnlyList<NoteRevision> Exchange(string folder, IEnumerable<NoteRevision> revisions)
+        {
+            var exchanges = new List<NoteExchange>();
+            Exchange(folder, revisions, exchanges);
+            return exchanges.Where(exchange => exchange.Decision == SyncDecision.Receive).Select(exchange => exchange.Remote).ToArray();
+        }
+
+        internal static void Exchange(string folder, IEnumerable<NoteRevision> revisions, List<NoteExchange> exchanges)
         {
             const long maxBytes = 96 * 1024 * 1024;
             Directory.CreateDirectory(folder);
             var local = revisions.Where(revision => Guid.TryParse(revision.Id, out _)).ToDictionary(revision => revision.Id, StringComparer.OrdinalIgnoreCase);
-            var incoming = new List<NoteRevision>();
             foreach (var path in Directory.EnumerateFiles(folder, "*.stickyedge.json"))
             {
                 string id = Path.GetFileName(path)[..^".stickyedge.json".Length];
@@ -54,18 +114,26 @@ namespace StickyEdge
                 NoteRevision? remote;
                 try
                 {
-                    using var file = File.OpenRead(path);
+                    using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                     if (file.Length > maxBytes) continue;
                     remote = JsonSerializer.Deserialize<NoteRevision>(file);
                 }
                 catch (JsonException) { continue; }
                 catch (FileNotFoundException) { continue; }
                 if (remote == null || !string.Equals(id, remote.Id, StringComparison.OrdinalIgnoreCase)) continue;
-                if (ours == null || remote.Version > ours.Version) incoming.Add(remote);
-                else if (ours.Version > remote.Version) Write(path, ours);
+                var decision = ours == null ? SyncDecision.Receive : Decide(ours, remote);
+                if (decision == SyncDecision.Publish && ours != null)
+                {
+                    remote = ours with { Version = NextVersion(ours.Version, remote.Version) };
+                    Write(path, remote);
+                }
+                if (decision != SyncDecision.Unchanged) exchanges.Add(new(ours, remote, decision));
             }
-            foreach (var ours in local.Values) Write(Path.Combine(folder, ours.Id + ".stickyedge.json"), ours);
-            return incoming;
+            foreach (var ours in local.Values)
+            {
+                Write(Path.Combine(folder, ours.Id + ".stickyedge.json"), ours);
+                exchanges.Add(new(ours, ours, SyncDecision.Publish));
+            }
         }
 
         public static NoteMoveResult Move(string? source, string? destination, NoteRevision revision)
@@ -76,7 +144,8 @@ namespace StickyEdge
                 try
                 {
                     var sourceRevision = Read(Path.Combine(source, revision.Id + ".stickyedge.json"));
-                    if (sourceRevision?.Version > revision.Version) return NoteMoveResult.SourceIsNewer;
+                    if (sourceRevision != null && Decide(revision, sourceRevision) is SyncDecision.Receive or SyncDecision.Conflict)
+                        return NoteMoveResult.SourceIsNewer;
                 }
                 catch (Exception error) when (IsFileError(error)) { return NoteMoveResult.SourceCleanupFailed; }
             }
@@ -84,7 +153,7 @@ namespace StickyEdge
             {
                 try
                 {
-                    if (Exchange(destination, new[] { revision }).Any(change =>
+                    if (Exchange(destination, new[] { revision with { BaseVersion = null } }).Any(change =>
                         string.Equals(change.Id, revision.Id, StringComparison.OrdinalIgnoreCase) &&
                         change.Version > revision.Version))
                         return NoteMoveResult.DestinationIsNewer;
@@ -96,7 +165,7 @@ namespace StickyEdge
             {
                 string path = Path.Combine(source, revision.Id + ".stickyedge.json");
                 var sourceRevision = Read(path);
-                if (sourceRevision?.Version > revision.Version)
+                if (sourceRevision != null && Decide(revision, sourceRevision) is SyncDecision.Receive or SyncDecision.Conflict)
                     return destination == null ? NoteMoveResult.SourceIsNewer : NoteMoveResult.SourceCleanupFailed;
                 if (File.Exists(path)) File.Delete(path);
                 return NoteMoveResult.Moved;
@@ -107,7 +176,7 @@ namespace StickyEdge
         private static NoteRevision? Read(string path)
         {
             if (!File.Exists(path)) return null;
-            using var file = File.OpenRead(path);
+            using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             var revision = JsonSerializer.Deserialize<NoteRevision>(file) ?? throw new JsonException("Null note revision");
             string id = Path.GetFileName(path)[..^".stickyedge.json".Length];
             return string.Equals(id, revision.Id, StringComparison.OrdinalIgnoreCase)
@@ -129,7 +198,7 @@ namespace StickyEdge
 
         private static bool IsFileError(Exception error) => error is IOException or UnauthorizedAccessException or ArgumentException or JsonException;
 
-        private static void Write(string destination, NoteRevision revision)
+        internal static void Write<T>(string destination, T revision)
         {
             var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try

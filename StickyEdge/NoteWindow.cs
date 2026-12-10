@@ -32,6 +32,10 @@ namespace StickyEdge
         internal NoteData Entry => Note;
         protected virtual IInputElement? Editor => null;
         private Panel? _mediaHost;
+        private TextBlock? _editingStatus;
+        private long? _lastEdit;
+        internal bool IsEditing => IsActive && _lastEdit is long last &&
+            Stopwatch.GetElapsedTime(last) < TimeSpan.FromSeconds(6);
         private bool _toolOpen;
         protected override bool KeepShown => _toolOpen;
 
@@ -40,6 +44,7 @@ namespace StickyEdge
                 note.X, note.Y, note.Side, note.MonitorName)
         {
             Note = note;
+            Deactivated += (_, _) => _lastEdit = null;
             PreviewKeyDown += (_, e) =>
             {
                 if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && ClipboardHasOnlyImage())
@@ -75,6 +80,17 @@ namespace StickyEdge
         {
             RevealForEditing();
             if (Editor != null) Keyboard.Focus(Editor);
+        }
+
+        internal void MarkEditing() => _lastEdit = Stopwatch.GetTimestamp();
+
+        protected void WireEditingStatus(TextBlock status) => _editingStatus = status;
+
+        internal void SetEditors(string[] names)
+        {
+            if (_editingStatus == null) return;
+            _editingStatus.Text = names.Length == 0 ? "" : string.Join(", ", names) + "님이 편집 중";
+            _editingStatus.Visibility = names.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
         // The title box takes its own clicks, so a drag never starts from it; its focus keeps the note shown.

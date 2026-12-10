@@ -92,9 +92,9 @@ namespace StickyEdge.Tests
             NoteSyncRouting.RecordDeletion(state, note, deletedAt);
 
             Assert.Empty(state.Notes);
-            var batch = Assert.Single(NoteSyncRouting.Partition(state));
-            Assert.Equal(alternate, batch.Folder);
-            Assert.Null(Assert.Single(batch.Revisions).Content);
+            var batches = NoteSyncRouting.Partition(state);
+            Assert.Empty(batches.Single(batch => batch.Folder == global).Revisions);
+            Assert.Null(Assert.Single(batches.Single(batch => batch.Folder == alternate).Revisions).Content);
             Assert.False(NoteSyncRouting.ApplyIncoming(state, alternate, oldContent));
             Assert.Empty(state.Notes);
         }
@@ -303,6 +303,206 @@ namespace StickyEdge.Tests
             Assert.NotNull(results.Single(result => result.Folder == unavailable).Error);
             Assert.Null(results.Single(result => result.Folder == good).Error);
             Assert.True(File.Exists(NotePath(good, goodRevision.Id)));
+        }
+
+        [Fact]
+        public void Exchange_AcceptsAnOlderFolderEditWhenLocalMatchesTheBase()
+        {
+            string folder = Folder("clock-skew");
+            var note = Note("base", folder);
+            var state = new AppState();
+            state.Notes.Add(note);
+            var remote = NoteFolderSync.Snapshot(note) with
+            {
+                Version = note.UpdatedAt.AddHours(-1),
+                Content = new NoteData { Text = "other PC" }
+            };
+            NoteFolderSync.Exchange(folder, new[] { remote });
+
+            note.SyncedVersion = note.UpdatedAt;
+            var batch = Assert.Single(NoteSyncRouting.Partition(state));
+            var result = Assert.Single(NoteSyncRouting.ExchangeAll(new[] { batch }));
+            var exchange = Assert.Single(result.Exchanges);
+            Assert.True(NoteSyncRouting.ApplyIncoming(state, folder, exchange.Remote, exchange.Local));
+            Assert.Equal("other PC", note.Text);
+            Assert.Equal(remote.Version, note.SyncedVersion);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public void Exchange_LeavesBothVersionsAloneWhenEditsConflict(bool deleteLocally, bool deleteRemotely)
+        {
+            string folder = Folder("conflict");
+            var note = Note("ours", folder);
+            note.SyncedVersion = note.UpdatedAt.AddSeconds(-2);
+            var local = NoteFolderSync.Snapshot(note);
+            if (deleteLocally) local = local with { Content = null };
+            var remote = local with
+            {
+                Version = local.Version.AddSeconds(-1),
+                Content = deleteRemotely ? null : new NoteData { Text = "theirs" }
+            };
+            NoteFolderSync.Exchange(folder, new[] { remote });
+            string path = NotePath(folder, local.Id);
+            string before = File.ReadAllText(path);
+            var result = Assert.Single(NoteSyncRouting.ExchangeAll(new[] { new FolderSyncBatch(folder, new[] { local }) }));
+            Assert.Equal(before, File.ReadAllText(path));
+            Assert.Equal(SyncDecision.Conflict, Assert.Single(result.Exchanges).Decision);
+        }
+
+        [Theory]
+        [InlineData(0, 0, "same", SyncDecision.Unchanged)]
+        [InlineData(1, 0, "different", SyncDecision.Publish)]
+        [InlineData(0, -1, "different", SyncDecision.Receive)]
+        [InlineData(1, 2, "same", SyncDecision.RecordBase)]
+        [InlineData(1, 2, "different", SyncDecision.Conflict)]
+        [InlineData(1, 1, "different", SyncDecision.Conflict)]
+        public void Decide_UsesChangesSinceTheLastExchange(int localOffset, int remoteOffset, string remoteText, SyncDecision expected)
+        {
+            var basis = DateTimeOffset.UnixEpoch;
+            var note = Note("same");
+            var local = NoteFolderSync.Snapshot(note) with { Version = basis.AddTicks(localOffset), BaseVersion = basis };
+            var remote = local with { Version = basis.AddTicks(remoteOffset), Content = new NoteData { Text = remoteText } };
+            Assert.Equal(expected, NoteFolderSync.Decide(local, remote));
+        }
+
+        [Fact]
+        public void Decide_WithoutABaseUsesNewerVersionEvenForDeletion()
+        {
+            var local = NoteFolderSync.Snapshot(Note("mine"));
+            var remote = local with { Version = local.Version.AddTicks(1), Content = null };
+            Assert.Equal(SyncDecision.Receive, NoteFolderSync.Decide(local, remote));
+            Assert.Equal(SyncDecision.Publish, NoteFolderSync.Decide(remote, local));
+        }
+
+        [Fact]
+        public void KeepMine_AdvancesPastTheRemoteVersionAndGuardsAgainstAnotherFolderEdit()
+        {
+            string folder = Folder("resolve");
+            var local = NoteFolderSync.Snapshot(Note("mine"));
+            var remote = local with { Version = local.Version.AddHours(2), Content = null };
+            NoteFolderSync.Exchange(folder, new[] { remote });
+            Assert.Null(NoteFolderSync.Resolve(folder, local, local, keepMine: true, local.Version));
+            var written = NoteFolderSync.Resolve(folder, local, remote, keepMine: true, local.Version);
+            Assert.NotNull(written);
+            Assert.Equal(remote.Version.AddTicks(1), written.Version);
+            Assert.Equal("mine", written.Content?.Text);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void UseTheFolderVersion_AppliesAnOlderEditOrDeletionAndRecordsItsBase(bool deleteLocally)
+        {
+            string folder = Folder("choose-folder");
+            var note = Note("mine", folder);
+            note.SyncedVersion = note.UpdatedAt.AddMinutes(-2);
+            var state = new AppState();
+            state.Notes.Add(note);
+            if (deleteLocally) NoteSyncRouting.RecordDeletion(state, note, note.UpdatedAt);
+            var local = Assert.Single(Assert.Single(NoteSyncRouting.Partition(state)).Revisions);
+            var remote = local with
+            {
+                Version = note.UpdatedAt.AddMinutes(-1),
+                Content = deleteLocally ? new NoteData { Text = "theirs" } : null
+            };
+            NoteFolderSync.Exchange(folder, new[] { remote });
+            string path = NotePath(folder, note.Id);
+            string before = File.ReadAllText(path);
+
+            var received = NoteFolderSync.Resolve(folder, local, remote, keepMine: false, note.UpdatedAt);
+            Assert.NotNull(received);
+            Assert.True(NoteSyncRouting.ApplyIncoming(state, folder, received, local));
+            Assert.Equal(before, File.ReadAllText(path));
+            var rebased = Assert.Single(Assert.Single(NoteSyncRouting.Partition(state)).Revisions);
+            Assert.Equal(remote.Version, rebased.BaseVersion);
+            Assert.Equal(remote.Version, rebased.Version);
+            Assert.Equal(remote.Content?.Text, rebased.Content?.Text);
+        }
+
+        [Fact]
+        public void DeletionCarriesTheBaseAndFolderChangeClearsBases()
+        {
+            var state = new AppState { SyncFolder = Folder("old") };
+            var note = Note("deleted");
+            var remaining = Note("remaining");
+            note.SyncedVersion = note.UpdatedAt;
+            remaining.SyncedVersion = remaining.UpdatedAt;
+            state.Notes.AddRange(new[] { note, remaining });
+            NoteSyncRouting.RecordDeletion(state, note, note.UpdatedAt);
+            var deletion = Assert.Single(NoteSyncRouting.Partition(state)).Revisions.Single(revision => revision.Id == note.Id);
+            Assert.Equal(note.SyncedVersion, deletion.BaseVersion);
+            Assert.True(deletion.Version > note.UpdatedAt);
+
+            NoteSyncRouting.SetDefaultFolder(state, Folder("new"));
+            Assert.All(Assert.Single(NoteSyncRouting.Partition(state)).Revisions, revision => Assert.Null(revision.BaseVersion));
+        }
+
+        [Fact]
+        public void EmptyInstallation_CanPullNotesFromItsDefaultFolder()
+        {
+            string folder = Folder("first-sync");
+            var remote = NoteFolderSync.Snapshot(Note("new to this PC"));
+            NoteFolderSync.Exchange(folder, new[] { remote });
+            var state = new AppState { SyncFolder = folder };
+            var result = Assert.Single(NoteSyncRouting.ExchangeAll(NoteSyncRouting.Partition(state)));
+            var exchange = Assert.Single(result.Exchanges);
+            Assert.Equal(SyncDecision.Receive, exchange.Decision);
+            Assert.True(NoteSyncRouting.ApplyIncoming(state, folder, exchange.Remote, exchange.Local));
+            Assert.Equal(remote.Version, Assert.Single(state.Notes).SyncedVersion);
+        }
+
+        [Fact]
+        public void Move_RefusesAnOlderButDivergentSourceRevision()
+        {
+            string source = Folder("source");
+            string destination = Folder("destination");
+            var local = NoteFolderSync.Snapshot(Note("edited here"));
+            local = local with { BaseVersion = local.Version.AddMinutes(-1) };
+            var remote = local with { Version = local.Version.AddMinutes(-2), Content = new NoteData { Text = "edited there" } };
+            NoteFolderSync.Exchange(source, new[] { remote });
+            Assert.Equal(NoteMoveResult.SourceIsNewer, NoteFolderSync.Move(source, destination, local));
+            Assert.True(File.Exists(NotePath(source, local.Id)));
+            Assert.False(File.Exists(NotePath(destination, local.Id)));
+        }
+
+        [Fact]
+        public void PublishCompletion_PreservesAnEditMadeWhileSyncWasRunning()
+        {
+            var note = Note("first edit", Folder("queued"));
+            var state = new AppState();
+            state.Notes.Add(note);
+            var sent = NoteFolderSync.Snapshot(note);
+            note.UpdatedAt = sent.Version.AddTicks(1);
+            note.Text = "latest edit";
+
+            Assert.True(NoteSyncRouting.RecordBase(state, note.SyncFolder!, sent, sent.Version));
+            Assert.Equal(sent.Version, note.SyncedVersion);
+            Assert.Equal("latest edit", note.Text);
+            Assert.Equal(SyncDecision.Publish, NoteFolderSync.Decide(NoteFolderSync.Snapshot(note), sent));
+        }
+
+        [Fact]
+        public void Presence_ExpiresUnchangedHeartbeatsOnReaderClockAndRemovesStoppedClients()
+        {
+            string folder = Folder("presence");
+            string note = Guid.NewGuid().ToString("N");
+            var writer = new NotePresence(Guid.NewGuid(), "Kim");
+            var reader = new NotePresence(Guid.NewGuid(), "Lee");
+            writer.Update(folder, note, editing: true, TimeSpan.Zero);
+            Assert.Empty(reader.Poll(folder, note, TimeSpan.FromHours(42)));
+            writer.Update(folder, note, editing: true, TimeSpan.FromSeconds(3));
+            var refreshed = TimeSpan.FromHours(42) + TimeSpan.FromSeconds(8);
+            Assert.Equal("Kim", Assert.Single(reader.Poll(folder, note, refreshed)));
+            Assert.Empty(reader.Poll(folder, note, refreshed + TimeSpan.FromSeconds(12)));
+
+            writer.Update(folder, note, editing: true, TimeSpan.FromSeconds(6));
+            Assert.Equal("Kim", Assert.Single(reader.Poll(folder, note, refreshed + TimeSpan.FromSeconds(13))));
+            writer.Update(folder, note, editing: false, TimeSpan.FromSeconds(7));
+            Assert.Empty(reader.Poll(folder, note, refreshed + TimeSpan.FromSeconds(14)));
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories));
         }
 
         private NoteData Note(string text, string? syncFolder = null) => new()

@@ -95,6 +95,7 @@ namespace StickyEdge
             _tray.DoubleClick += (_, _) => ShowNotes(search: true);
             StartNotebookHotkeys();
             StartFolderSync();
+            StartPresence();
             if (firstRun)
                 _tray.ShowBalloonTip(10000, "StickyEdge",
                     "트레이 아이콘을 오른쪽 클릭해 새 메모나 시계를 추가하세요. 아이콘이 안 보이면 작업 표시줄의 ^ 를 확인하세요.",
@@ -108,6 +109,7 @@ namespace StickyEdge
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             StopNotebookHotkeys();
             _syncTimer?.Stop();
+            StopPresence();
             StopUpdateChecks();
             _upgradeExitWait?.Unregister(null);
             _upgradeExitEvent?.Dispose();
