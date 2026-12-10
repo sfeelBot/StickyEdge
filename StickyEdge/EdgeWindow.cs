@@ -28,6 +28,7 @@ namespace StickyEdge
 
         // Set before Application.Shutdown (tray exit, session end, crash) so OnClosing lets windows go.
         public static bool AppExiting { get; set; }
+        internal static bool RevealOnClick { get; set; }
         private bool _allowClose;
 
         private readonly EdgeLogic _logic = new EdgeLogic();
@@ -130,13 +131,17 @@ namespace StickyEdge
             Content = _root;
             MovePanel(HiddenPanelLeft(wa), animate: false);
 
-            MouseEnter += (_, _) => ShowOnHover();
+            MouseEnter += (_, _) => ShowFromPointer();
+            AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, _) =>
+            {
+                if (RevealOnClick && _logic.Mode == EdgeMode.Hidden) ShowFromPointer(fromClick: true);
+            }), true);
             AddHandler(PreviewMouseRightButtonDownEvent, new MouseButtonEventHandler((_, _) =>
             {
-                ShowOnHover(fromRightClick: true);
+                ShowFromPointer(fromClick: true);
             }), true);
             AddHandler(ContextMenuService.ContextMenuClosingEvent, new ContextMenuEventHandler((_, _) => HideSoon()), true);
-            MouseMove += (_, _) => { if (_logic.Mode == EdgeMode.Hidden) ShowOnHover(); };
+            MouseMove += (_, _) => { if (!RevealOnClick && _logic.Mode == EdgeMode.Hidden) ShowFromPointer(); };
             MouseLeave += (_, _) => { _logic.PointerLeave(); _hideTimer.Stop(); _hideTimer.Start(); };
             // Only a text box with focus keeps the panel open; buttons, checkboxes etc. do not.
             // Got/Lost (not IsKeyboardFocusWithinChanged) so moves between children inside the window are seen too.
@@ -186,14 +191,16 @@ namespace StickyEdge
             };
         }
 
-        private void ShowOnHover(bool fromRightClick = false)
+        private void ShowFromPointer(bool fromClick = false)
         {
             bool hidden = _logic.Mode == EdgeMode.Hidden;
             var pointer = ReadCursorPosition();
             if (!ContainsPointer(pointer)) return;
             // The strip can slide under a stationary cursor as the panel finishes hiding.
-            if (hidden && !fromRightClick && _pointerAtHide == pointer) return;
-            _logic.PointerEnter();
+            if (hidden && !fromClick && _pointerAtHide == pointer) return;
+            if (fromClick) _logic.Click();
+            else _logic.PointerEnter(RevealOnClick);
+            if (_logic.Mode == EdgeMode.Hidden) return;
             if (hidden) Apply();
             if (!Pinned) _hideTimer.Start();
         }

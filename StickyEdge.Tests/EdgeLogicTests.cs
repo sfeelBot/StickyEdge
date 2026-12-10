@@ -48,11 +48,22 @@ namespace StickyEdge.Tests
             Assert.Equal(199, pixels.Height);
         }
 
-        [Fact]
-        public void Enter_ShowsFromHidden()
+        [Theory]
+        [InlineData(false, EdgeMode.Shown)]
+        [InlineData(true, EdgeMode.Hidden)]
+        public void Enter_RevealsOnlyInHoverMode(bool revealOnClick, EdgeMode expected)
         {
             var e = new EdgeLogic();
-            e.PointerEnter();
+            e.PointerEnter(revealOnClick);
+            Assert.Equal(expected, e.Mode);
+        }
+
+        [Fact]
+        public void Click_RevealsInClickMode()
+        {
+            var e = new EdgeLogic();
+            e.PointerEnter(revealOnClick: true);
+            e.Click();
             Assert.Equal(EdgeMode.Shown, e.Mode);
         }
 
@@ -138,13 +149,17 @@ namespace StickyEdge.Tests
             Assert.False(e.ShouldHide());
         }
 
-        [Fact]
-        public void ReEnter_CancelsHide()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ReEnter_CancelsHide(bool revealOnClick)
         {
             var e = new EdgeLogic();
-            e.PointerEnter();
+            e.Click();
             e.PointerLeave();
-            e.PointerEnter();
+            Assert.True(e.ShouldHide());
+            e.PointerEnter(revealOnClick);
+            Assert.Equal(EdgeMode.Shown, e.Mode);
             Assert.False(e.ShouldHide());
         }
 

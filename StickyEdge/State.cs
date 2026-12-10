@@ -84,6 +84,7 @@ namespace StickyEdge
         public NoteTheme Theme { get; set; }
         public bool ConfirmDeletion { get; set; } = true;
         public bool CheckUpdates { get; set; } = true;
+        public bool RevealOnClick { get; set; }
         public HashSet<string> NotifiedUpdateVersions { get; set; } = new();
         public string? LastReleaseExePath { get; set; }
         public HashSet<string> DeclinedReleaseUpgrades { get; set; } = new();

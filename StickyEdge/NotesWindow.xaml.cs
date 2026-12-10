@@ -135,6 +135,9 @@ namespace StickyEdge
             var updates = new MenuItem { Header = "업데이트 알림", IsCheckable = true, IsChecked = App.CheckUpdates };
             updates.Click += (_, _) => App.SetCheckUpdates(updates.IsChecked);
             menu.Items.Add(updates);
+            var revealOnClick = new MenuItem { Header = "클릭해야 열기", IsCheckable = true, IsChecked = App.RevealOnClick };
+            revealOnClick.Click += (_, _) => App.SetRevealOnClick(revealOnClick.IsChecked);
+            menu.Items.Add(revealOnClick);
             menu.Items.Add(new Separator());
             var folder = new MenuItem { Header = "기본 동기화 폴더 선택", ToolTip = App.SyncFolder };
             folder.Click += (_, _) => App.PickSyncFolder(this);

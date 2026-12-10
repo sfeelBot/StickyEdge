@@ -32,6 +32,16 @@ namespace StickyEdge
         private static StopwatchWindow? _stopwatch;
         private static TimerWindow? _timer;
 
+        internal static bool RevealOnClick => _state?.RevealOnClick ?? false;
+
+        internal static void SetRevealOnClick(bool enabled)
+        {
+            if (_state == null || _state.RevealOnClick == enabled) return;
+            _state.RevealOnClick = enabled;
+            EdgeWindow.RevealOnClick = enabled;
+            SaveSoon();
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
@@ -43,6 +53,7 @@ namespace StickyEdge
                 Shutdown();
                 return;
             }
+            EdgeWindow.RevealOnClick = RevealOnClick;
             if (_runningRelease != null) ListenForUpgradeExit();
 
             DispatcherUnhandledException += OnCrash;

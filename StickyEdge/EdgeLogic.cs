@@ -9,15 +9,15 @@ namespace StickyEdge
         public EdgeMode Mode { get; private set; } = EdgeMode.Hidden;
         public bool TextFocused { get; private set; }
 
-        public void PointerEnter()
+        public void PointerEnter(bool revealOnClick = false)
         {
             _pointerInside = true;
-            if (Mode == EdgeMode.Hidden) Mode = EdgeMode.Shown;
+            if (!revealOnClick && Mode == EdgeMode.Hidden) Mode = EdgeMode.Shown;
         }
 
         public void PointerLeave() => _pointerInside = false;
 
-        public void Click() { }
+        public void Click() => PointerEnter();
 
         public void TogglePin() =>
             Mode = Mode == EdgeMode.Pinned ? EdgeMode.Shown : EdgeMode.Pinned;

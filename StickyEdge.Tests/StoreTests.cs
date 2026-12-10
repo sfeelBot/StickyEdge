@@ -60,9 +60,19 @@ namespace StickyEdge.Tests
             var state = new Store(P).Load();
 
             Assert.True(state.CheckUpdates);
+            Assert.False(state.RevealOnClick);
             Assert.Null(state.LastReleaseExePath);
             Assert.Empty(state.DeclinedReleaseUpgrades);
             Assert.Equal("old", Assert.Single(state.Notes).Id);
+        }
+
+        [Fact]
+        public void RoundTrip_KeepsClickToRevealEnabled()
+        {
+            var store = new Store(P);
+            store.Save(new AppState { RevealOnClick = true });
+
+            Assert.True(store.Load().RevealOnClick);
         }
 
         [Fact]
