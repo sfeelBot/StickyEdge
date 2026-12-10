@@ -52,6 +52,8 @@ namespace StickyEdge
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? SyncFolder { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool LiveSync { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool Bold { get; set; } // Legacy whole-note formatting, migrated on load.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<BoldSpan>? BoldSpans { get; set; }

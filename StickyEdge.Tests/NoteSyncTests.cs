@@ -17,6 +17,39 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void CompletionFeedbackSurvivesQueuedSilentRequestsAndRequiresSuccessfulPass()
+        {
+            var silent = new FolderSyncRequest(RetryConflicts: true);
+            var manual = new FolderSyncRequest(ReportSuccess: true, RetryConflicts: true);
+            var picker = new FolderSyncRequest(ReportSuccess: true);
+            foreach (var request in new[] { manual.Combine(silent), picker.Combine(silent), silent.Combine(manual) })
+            {
+                Assert.Equal("폴더 동기화를 마쳤습니다.", request.SuccessMessage(0, false));
+                Assert.Null(request.SuccessMessage(1, false));
+                Assert.Null(request.SuccessMessage(0, true));
+                Assert.True(request.RetryConflicts);
+            }
+            Assert.Null(silent.SuccessMessage(0, false));
+            Assert.Null(default(FolderSyncRequest).SuccessMessage(0, false));
+        }
+
+        [Fact]
+        public void OrdinaryExchangeIgnoresNestedLiveAndPresenceSnapshots()
+        {
+            string folder = Folder("nested");
+            foreach (string subtree in new[] { "live", "presence" })
+            {
+                var note = Note(subtree);
+                string nested = Path.Combine(folder, subtree, note.Id);
+                Directory.CreateDirectory(nested);
+                string path = Path.Combine(nested, note.Id + ".stickyedge.json");
+                File.WriteAllText(path, JsonSerializer.Serialize(NoteFolderSync.Snapshot(note)));
+            }
+
+            Assert.Empty(NoteFolderSync.Exchange(folder, Array.Empty<NoteRevision>()));
+        }
+
+        [Fact]
         public void Partition_UsesOnlyEachNotesEffectiveFolder_AndKeepsOverridesActiveWithoutGlobalSync()
         {
             string global = Folder("global");

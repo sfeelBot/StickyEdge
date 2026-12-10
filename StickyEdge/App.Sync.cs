@@ -8,11 +8,20 @@ using System.Windows.Threading;
 
 namespace StickyEdge
 {
+    public readonly record struct FolderSyncRequest(bool ReportSuccess = false, bool RetryConflicts = false)
+    {
+        public FolderSyncRequest Combine(FolderSyncRequest next) =>
+            new(ReportSuccess || next.ReportSuccess, RetryConflicts || next.RetryConflicts);
+
+        public string? SuccessMessage(int failedFolders, bool unresolvedConflict) =>
+            ReportSuccess && failedFolders == 0 && !unresolvedConflict ? "폴더 동기화를 마쳤습니다." : null;
+    }
+
     public partial class App
     {
         private DispatcherTimer? _syncTimer;
         private static bool _syncRunning;
-        private static Window? _queuedSync;
+        private static (Window Owner, FolderSyncRequest Request)? _queuedSync;
         private static readonly Dictionary<(string Folder, string Id), DateTimeOffset> _deferredConflicts = new();
         internal static string? SyncFolder => _state?.SyncFolder;
         internal static bool HasSyncFolders => _state != null && (_state.SyncFolder != null ||
@@ -37,7 +46,7 @@ namespace StickyEdge
             }
             NoteSyncRouting.SetDefaultFolder(_state, Path.Combine(picker.FolderName, "StickyEdge Notes"));
             SaveSoon();
-            await SyncNotes(owner);
+            await SyncNotes(owner, new(ReportSuccess: true));
         }
 
         internal static void StopFolderSync(Window owner)
@@ -55,33 +64,39 @@ namespace StickyEdge
         internal static async void SaveNoteShortcut(Window owner)
         {
             SaveNow();
-            await SyncNotes(owner, retryConflicts: true);
+            await SyncNotes(owner, new(RetryConflicts: true));
         }
 
-        internal static async Task SyncNotes(Window? reportTo = null, bool retryConflicts = false)
+        internal static async Task SyncNotes(Window? reportTo = null, FolderSyncRequest request = default)
         {
             if (_state == null || EdgeWindow.AppExiting) return;
-            if (retryConflicts) _deferredConflicts.Clear();
             if (_syncRunning)
             {
-                if (reportTo != null) _queuedSync = reportTo;
+                if (reportTo != null)
+                {
+                    _queuedSync = _queuedSync is { } queued
+                        ? (request.ReportSuccess || !queued.Request.ReportSuccess ? reportTo : queued.Owner,
+                            queued.Request.Combine(request))
+                        : (reportTo, request);
+                }
                 return;
             }
             _syncRunning = true;
             try
             {
-                do
+                while (true)
                 {
                     _queuedSync = null;
-                    await SyncPass(_state, reportTo);
-                    reportTo = _queuedSync;
+                    if (request.RetryConflicts) _deferredConflicts.Clear();
+                    await SyncPass(_state, reportTo, request);
+                    if (_queuedSync is not { } queued || EdgeWindow.AppExiting) break;
+                    (reportTo, request) = queued;
                 }
-                while (reportTo != null && !EdgeWindow.AppExiting);
             }
             finally { _syncRunning = false; }
         }
 
-        private static async Task SyncPass(AppState state, Window? reportTo)
+        private static async Task SyncPass(AppState state, Window? reportTo, FolderSyncRequest request)
         {
             var batches = NoteSyncRouting.Partition(state);
             if (batches.Count == 0) return;
@@ -89,6 +104,7 @@ namespace StickyEdge
             if (EdgeWindow.AppExiting) return;
 
             bool refresh = false;
+            bool unresolvedConflict = false;
             var conflicts = new List<(string Folder, NoteRevision Local, NoteRevision Remote)>();
             foreach (var result in results)
             {
@@ -99,6 +115,7 @@ namespace StickyEdge
                     {
                         if (!_deferredConflicts.TryGetValue(key, out var version) || version != exchange.Remote.Version)
                             conflicts.Add((result.Folder, exchange.Local!, exchange.Remote));
+                        else unresolvedConflict = true;
                         continue;
                     }
 
@@ -115,42 +132,46 @@ namespace StickyEdge
             if (refresh) _notesWindow?.Refresh();
             foreach (var conflict in conflicts)
             {
-                await ResolveConflict(state, conflict.Folder, conflict.Local, conflict.Remote);
+                unresolvedConflict |= !await ResolveConflict(state, conflict.Folder, conflict.Local, conflict.Remote);
                 if (EdgeWindow.AppExiting) return;
             }
             int failed = results.Count(result => result.Error != null);
             if (reportTo != null && failed > 0)
-                ShowSyncError(reportTo, $"{failed}개 공유 폴더를 읽거나 쓰지 못했습니다.");
+                ShowSyncMessage(reportTo, $"{failed}개 공유 폴더를 읽거나 쓰지 못했습니다.");
+            else if (request.SuccessMessage(failed, unresolvedConflict) is string message)
+                ShowSyncMessage(reportTo, message);
         }
 
-        private static async Task ResolveConflict(AppState state, string folder, NoteRevision local, NoteRevision remote)
+        private static async Task<bool> ResolveConflict(AppState state, string folder, NoteRevision local, NoteRevision remote)
         {
-            if (!NoteSyncRouting.MatchesLocal(state, folder, local)) return;
+            if (!NoteSyncRouting.MatchesLocal(state, folder, local)) return false;
             var key = (folder, remote.Id);
             var dialog = new SyncConflictDialog(local, remote);
             dialog.ShowDialog();
-            if (EdgeWindow.AppExiting) return;
+            if (EdgeWindow.AppExiting) return false;
             _deferredConflicts[key] = remote.Version;
-            if (dialog.KeepMine is not bool keepMine || !NoteSyncRouting.MatchesLocal(state, folder, local)) return;
+            if (dialog.KeepMine is not bool keepMine || !NoteSyncRouting.MatchesLocal(state, folder, local)) return false;
             try
             {
                 var choice = await Task.Run(() => NoteFolderSync.Resolve(folder, local, remote, keepMine, DateTimeOffset.UtcNow));
-                if (EdgeWindow.AppExiting || choice == null) return;
+                if (EdgeWindow.AppExiting || choice == null) return false;
                 bool changed = keepMine
                     ? NoteSyncRouting.RecordBase(state, folder, local, choice.Version)
                     : ReceiveRevision(folder, choice, local);
-                if (!changed) return;
+                if (!changed) return false;
                 _deferredConflicts.Remove(key);
                 SaveSoon();
                 _notesWindow?.Refresh();
+                return true;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
             {
-                if (!EdgeWindow.AppExiting) ShowSyncError(null, "공유 폴더에 접근하지 못했습니다. 다시 동기화해 주세요.");
+                if (!EdgeWindow.AppExiting) ShowSyncMessage(null, "공유 폴더에 접근하지 못했습니다. 다시 동기화해 주세요.");
+                return false;
             }
         }
 
-        private static void ShowSyncError(Window? owner, string message)
+        private static void ShowSyncMessage(Window? owner, string message)
         {
             if (owner?.IsVisible == true) MessageBox.Show(owner, message, "StickyEdge");
             else MessageBox.Show(message, "StickyEdge");
@@ -193,7 +214,7 @@ namespace StickyEdge
             finally
             {
                 _syncRunning = false;
-                if (_queuedSync is Window queued) await SyncNotes(queued);
+                if (_queuedSync is { } queued) await SyncNotes(queued.Owner, queued.Request);
             }
         }
 

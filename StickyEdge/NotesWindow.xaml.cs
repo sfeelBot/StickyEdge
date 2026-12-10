@@ -142,7 +142,7 @@ namespace StickyEdge
             var folder = new MenuItem { Header = "기본 동기화 폴더 선택", ToolTip = App.SyncFolder };
             folder.Click += (_, _) => App.PickSyncFolder(this);
             var sync = new MenuItem { Header = "지금 동기화", IsEnabled = App.HasSyncFolders };
-            sync.Click += async (_, _) => await App.SyncNotes(this, retryConflicts: true);
+            sync.Click += async (_, _) => await App.SyncNotes(this, new(ReportSuccess: true, RetryConflicts: true));
             var disconnect = new MenuItem { Header = "기본 폴더 동기화 끄기", IsEnabled = App.SyncFolder != null };
             disconnect.Click += (_, _) => App.StopFolderSync(this);
             menu.Items.Add(folder);

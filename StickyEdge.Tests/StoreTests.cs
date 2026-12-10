@@ -76,6 +76,23 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void LiveSyncDefaultsToFalseAndPersistsOnlyWhenEnabled()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, """{"Notes":[{"Id":"old"}]}""");
+            var store = new Store(P);
+            var state = store.Load();
+            var note = Assert.Single(state.Notes);
+            Assert.False(note.LiveSync);
+            store.Save(state);
+            Assert.DoesNotContain("LiveSync", File.ReadAllText(P));
+            note.LiveSync = true;
+            store.Save(state);
+            Assert.True(Assert.Single(store.Load().Notes).LiveSync);
+            Assert.False(NoteFolderSync.Snapshot(note).Content!.LiveSync);
+        }
+
+        [Fact]
         public void RoundTrip_KeepsPublishedPathAndDeclinedPair()
         {
             var store = new Store(P);
