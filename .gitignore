@@ -5,3 +5,12 @@ publish/
 screenshots/
 history/
 /scripts/guide/node_modules/
+
+# Local agent settings and working notes: never pushed (user request 2026-12-10)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.codex/
+.impeccable/
+docs/superpowers/
