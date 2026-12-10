@@ -47,7 +47,7 @@ dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:Publish
 기능이나 조작법이 바뀌면 `scripts/guide/generate.cjs`의 슬라이드를 최신 동작에 맞춰 수정합니다. Windows에서 .NET 9 SDK와 Node.js를 준비한 뒤 아래 명령에 배포할 버전을 넣습니다.
 
 ```powershell
-.\scripts\Build-Release.ps1 -Version 0.4.0
+.\scripts\Build-Release.ps1 -Version 0.4.1
 ```
 
 스크립트는 테스트를 실행한 후 같은 버전의 Windows x64 ZIP과 한국어 사용법 PPT를 `publish/`에 생성합니다. GitHub 릴리스에 두 파일을 모두 첨부합니다. ZIP에도 같은 PPT가 들어 있습니다.
