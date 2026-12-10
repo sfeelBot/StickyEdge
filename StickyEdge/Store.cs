@@ -26,6 +26,9 @@ namespace StickyEdge
                 s.DeletedNotes ??= new();
                 s.DeletedNoteFolders ??= new();
                 s.DeletedNoteSyncedVersions ??= new();
+                s.LeftLiveNotes = new(s.LeftLiveNotes ?? [], StringComparer.OrdinalIgnoreCase);
+                s.ReservedLiveNotes = new(s.ReservedLiveNotes ?? [], StringComparer.OrdinalIgnoreCase);
+                s.LiveOutboxFolders = new(s.LiveOutboxFolders ?? [], StringComparer.OrdinalIgnoreCase);
                 if (s.ClientId == Guid.Empty) s.ClientId = Guid.NewGuid();
                 s.NotifiedUpdateVersions ??= new();
                 s.DeclinedReleaseUpgrades ??= new();

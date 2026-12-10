@@ -109,6 +109,7 @@ namespace StickyEdge
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             StopNotebookHotkeys();
             _syncTimer?.Stop();
+            StopLiveSync();
             StopPresence();
             StopUpdateChecks();
             _upgradeExitWait?.Unregister(null);
@@ -270,6 +271,7 @@ namespace StickyEdge
         private static NoteWindow Open(NoteData note)
         {
             NoteWindow w = note.Kind == "check" ? new ChecklistWindow(note) : new TextNoteWindow(note);
+            OpenLive(w);
             w.Show();
             return w;
         }

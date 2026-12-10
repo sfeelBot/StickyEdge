@@ -180,6 +180,63 @@ namespace StickyEdge
             Document = document;
         }
 
+        public void PatchText(string text, IReadOnlyList<BoldSpan>? bold, IReadOnlyList<StyledSpan>? styles,
+            IReadOnlyList<int>? bullets, Func<int, int> mapOffset)
+        {
+            int start = mapOffset(TextOffset(Selection.Start));
+            int end = mapOffset(TextOffset(Selection.End));
+            bool backwards = !Selection.IsEmpty && CaretPosition.CompareTo(Selection.Start) == 0;
+            double vertical = VerticalOffset, horizontal = HorizontalOffset;
+            bool undo = IsUndoEnabled;
+            IsUndoEnabled = false;
+            try
+            {
+                LoadText(text, bold, styles, bullets);
+                var first = PointerAt(start);
+                var last = PointerAt(end);
+                Selection.Select(backwards ? last : first, backwards ? first : last);
+                ScrollToHorizontalOffset(horizontal);
+                ScrollToVerticalOffset(vertical);
+            }
+            finally { IsUndoEnabled = undo; }
+        }
+
+        private static int TextLength(TextPointer start, TextPointer end) =>
+            new TextRange(start, end).Text.ReplaceLineEndings("\n").Length;
+
+        private int TextOffset(TextPointer pointer)
+        {
+            int offset = 0;
+            foreach (var (paragraph, _) in Paragraphs(Document.Blocks))
+            {
+                if (pointer.CompareTo(paragraph.ContentStart) <= 0) break;
+                if (pointer.CompareTo(paragraph.ContentEnd) <= 0)
+                    return offset + TextLength(paragraph.ContentStart, pointer);
+                offset += TextLength(paragraph.ContentStart, paragraph.ContentEnd) + 1;
+            }
+            return offset;
+        }
+
+        private TextPointer PointerAt(int offset)
+        {
+            foreach (var (paragraph, _) in Paragraphs(Document.Blocks))
+            {
+                var start = paragraph.ContentStart;
+                var end = paragraph.ContentEnd;
+                int length = TextLength(start, end);
+                if (offset > length) { offset -= length + 1; continue; }
+                int low = 0, high = start.GetOffsetToPosition(end);
+                while (low < high)
+                {
+                    int middle = low + (high - low) / 2;
+                    if (TextLength(start, start.GetPositionAtOffset(middle)!) < offset) low = middle + 1;
+                    else high = middle;
+                }
+                return start.GetPositionAtOffset(low)!.GetInsertionPosition(LogicalDirection.Forward);
+            }
+            return Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward);
+        }
+
         private static Paragraph CreateParagraph(string text, bool[] bold, TextStyle[] styles, int start, int end)
         {
             var paragraph = new Paragraph { Margin = new Thickness(0) };

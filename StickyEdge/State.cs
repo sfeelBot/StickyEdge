@@ -54,6 +54,10 @@ namespace StickyEdge
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool LiveSync { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Personal { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool LiveJournalFailed { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool Bold { get; set; } // Legacy whole-note formatting, migrated on load.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<BoldSpan>? BoldSpans { get; set; }
@@ -96,6 +100,9 @@ namespace StickyEdge
         public Dictionary<string, DateTimeOffset> DeletedNotes { get; set; } = new();
         public Dictionary<string, string> DeletedNoteFolders { get; set; } = new();
         public Dictionary<string, DateTimeOffset> DeletedNoteSyncedVersions { get; set; } = new();
+        public HashSet<string> LeftLiveNotes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> ReservedLiveNotes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> LiveOutboxFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Guid ClientId { get; set; } = Guid.NewGuid();
         public List<NoteData> Notes { get; set; } = new();
         public ClockData Clock { get; set; } = new();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -58,6 +59,7 @@ namespace StickyEdge
 
         internal static void NoteChanged(NoteData note)
         {
+            SaveLiveEdit(note);
             note.UpdatedAt = NoteFolderSync.NextVersion(DateTimeOffset.UtcNow, note.UpdatedAt);
             if (NoteSyncRouting.EffectiveFolder(note, SyncFolder) != null)
                 Current.Windows.OfType<NoteWindow>().FirstOrDefault(window => window.Entry == note && window.IsActive)?.MarkEditing();
@@ -101,32 +103,61 @@ namespace StickyEdge
 
         internal static void CloseNote(NoteWindow window)
         {
+            window.CompleteComposition();
+            if (_state?.Notes.Contains(window.Entry) != true) return;
+            CloseLive(window.Entry);
             window.Entry.Closed = true;
             window.ForceClose();
             SaveSoon();
             _notesWindow?.Refresh();
         }
 
-        internal static void DeleteNote(NoteData note, Window owner)
+        internal static async void DeleteNote(NoteData note, Window owner)
         {
-            if (DeleteNotes(new[] { note }, owner)) _notesWindow?.Refresh();
+            if (await DeleteNotes(new[] { note }, owner)) _notesWindow?.Refresh();
         }
 
-        internal static bool DeleteNotes(IEnumerable<NoteData> notes, Window owner)
+        internal static async Task<bool> DeleteNotes(IEnumerable<NoteData> notes, Window owner)
         {
             if (_state == null) return false;
-            var batch = notes.DistinctBy(note => note.Id).ToArray();
+            var batch = notes.DistinctBy(note => note.Id).Where(_state.Notes.Contains).ToArray();
             if (batch.Length == 0) return false;
             string question = batch.Length == 1 ? "이 메모를 삭제할까요?" : $"선택한 메모 {batch.Length}개를 삭제할까요?";
             if (ConfirmDeletion && MessageBox.Show(owner, question, "StickyEdge",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return false;
-            var ids = new HashSet<string>(batch.Select(note => note.Id));
-            foreach (var window in Current.Windows.OfType<NoteWindow>().Where(window => ids.Contains(window.Entry.Id)).ToArray())
-                window.ForceClose();
+            var probes = batch.Where(note => !SnapshotFenced(_state, note.Id)).Select(note =>
+                (Note: note, Folder: NoteSyncRouting.EffectiveFolder(note, _state.SyncFolder)))
+                .Where(entry => entry.Folder != null).ToArray();
+            var found = await Task.WhenAll(probes.Select(entry => Task.Run(() =>
+            {
+                try { return LiveNoteStore.HasSeed(entry.Folder!, entry.Note.Id); }
+                catch (Exception error) when (LiveFileError(error)) { return false; }
+            })));
+            if (EdgeWindow.AppExiting) return false;
+            for (int index = 0; index < probes.Length; index++)
+            {
+                var probe = probes[index];
+                if (!found[index] || !NoteSyncRouting.SameFolder(probe.Folder, NoteSyncRouting.EffectiveFolder(probe.Note, SyncFolder)))
+                    continue;
+                _state.ReservedLiveNotes.Add(probe.Note.Id);
+                _ = LiveRoute(probe.Folder!).Request(probe: probe.Note.Id);
+            }
             var deletedAt = DateTimeOffset.UtcNow;
-            foreach (var note in batch) NoteSyncRouting.RecordDeletion(_state, note, deletedAt);
+            bool removed = false;
+            foreach (var note in batch)
+            {
+                if (!_state.Notes.Contains(note) || _movingNotes.Contains(note)) continue;
+                if (NoteSyncRouting.IsLiveFenced(_state, note.Id) || EnablingLive.Contains(note))
+                {
+                    removed |= TryDeleteLive(note, owner);
+                    continue;
+                }
+                LiveWindow(note)?.ForceClose();
+                NoteSyncRouting.RecordDeletion(_state, note, deletedAt);
+                removed = true;
+            }
             SaveNow();
-            return true;
+            return removed;
         }
 
         internal static void CopyNote(NoteData note, Window owner) => CopyNotes(new[] { note }, owner);

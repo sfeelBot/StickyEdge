@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace StickyEdge
 {
@@ -28,11 +29,20 @@ namespace StickyEdge
     {
         public const double NoteWidth = 260;
 
-        protected NoteData Note { get; }
+        protected NoteData Note { get; private set; }
         internal NoteData Entry => Note;
         protected virtual IInputElement? Editor => null;
         private Panel? _mediaHost;
         private TextBlock? _editingStatus;
+        private TextBlock? _liveStatus;
+        private TextBox? _title;
+        private Button? _colorButton;
+        private TextComposition? _composition;
+        private IInputElement? _compositionEditor;
+        private readonly DispatcherTimer _compositionTimeout = new() { Interval = TimeSpan.FromSeconds(3) };
+        protected bool ApplyingLive { get; private set; }
+        protected bool LiveReadOnly { get; private set; }
+        internal bool IsComposing => _composition != null;
         private long? _lastEdit;
         internal bool IsEditing => IsActive && _lastEdit is long last &&
             Stopwatch.GetElapsedTime(last) < TimeSpan.FromSeconds(6);
@@ -45,9 +55,11 @@ namespace StickyEdge
         {
             Note = note;
             Deactivated += (_, _) => _lastEdit = null;
+            _compositionTimeout.Tick += (_, _) => FinishComposition();
+            Closed += (_, _) => _compositionTimeout.Stop();
             PreviewKeyDown += (_, e) =>
             {
-                if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && ClipboardHasOnlyImage())
+                if (!LiveReadOnly && e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && ClipboardHasOnlyImage())
                 {
                     PasteImage();
                     e.Handled = true;
@@ -93,14 +105,146 @@ namespace StickyEdge
             _editingStatus.Visibility = names.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
+        internal void SetLiveNotice(string? message, bool readOnly)
+        {
+            LiveReadOnly = readOnly;
+            if (_liveStatus != null)
+            {
+                _liveStatus.Text = message ?? "";
+                _liveStatus.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
+            }
+            if (_title != null) _title.IsReadOnly = readOnly;
+            if (_colorButton != null) _colorButton.IsEnabled = !readOnly;
+            SetBodyReadOnly(readOnly);
+        }
+
+        protected virtual void SetBodyReadOnly(bool readOnly) { }
+        protected virtual void RenderBody(NoteData previous, LiveNoteView? from, LiveNoteView to) { }
+
+        internal void UsePersonalCopy(NoteData copy)
+        {
+            copy.Items = Note.Items; // Open checklist rows retain their item references.
+            Note = copy;
+            SetLiveNotice(null, false);
+            SetEditors([]);
+        }
+
+        internal void RenderLive(LiveNoteView? from, LiveNoteView to)
+        {
+            var previous = NoteFolderSync.Snapshot(Note).Content!;
+            var content = to.Content;
+            ApplyingLive = true;
+            try
+            {
+                NoteFolderSync.Apply(Note, content);
+                if (_title is { } title && title.Text != Note.Title)
+                {
+                    int Map(int offset) => from == null ? Math.Min(offset, Note.Title.Length) :
+                        LiveNoteView.MapOffset(from, to, offset, title: true);
+                    int start = Map(title.SelectionStart);
+                    int end = Map(title.SelectionStart + title.SelectionLength);
+                    double horizontal = title.HorizontalOffset;
+                    bool undo = title.IsUndoEnabled;
+                    title.IsUndoEnabled = false;
+                    try
+                    {
+                        title.Text = Note.Title;
+                        title.Select(Math.Min(start, end), Math.Abs(end - start));
+                        title.ScrollToHorizontalOffset(horizontal);
+                    }
+                    finally { title.IsUndoEnabled = undo; }
+                }
+                RenderBody(previous, from, to);
+                if (previous.Color != Note.Color) ApplyColor();
+                if (previous.SourceTitle != Note.SourceTitle || previous.SourceApplication != Note.SourceApplication ||
+                    previous.SourceUrl != Note.SourceUrl || !BytesEqual(previous.Ink, Note.Ink) ||
+                    !(previous.Attachments ?? []).SequenceEqual(Note.Attachments ?? [], AttachmentComparer.Instance))
+                    RefreshMedia();
+            }
+            finally { ApplyingLive = false; }
+        }
+
+        private static bool BytesEqual(byte[]? first, byte[]? second) =>
+            first.AsSpan().SequenceEqual(second);
+
+        private sealed class AttachmentComparer : System.Collections.Generic.IEqualityComparer<NoteAttachment>
+        {
+            public static readonly AttachmentComparer Instance = new();
+            public bool Equals(NoteAttachment? x, NoteAttachment? y) =>
+                x == y || x != null && y != null && x.Name == y.Name && BytesEqual(x.Png, y.Png);
+            public int GetHashCode(NoteAttachment item) => item.Name.GetHashCode();
+        }
+
+        internal void CompleteComposition()
+        {
+            if (_composition is not { } composition) return;
+            try { TextCompositionManager.CompleteComposition(composition); }
+            catch (ArgumentException) { /* Input has already completed and its dispatcher callback is pending. */ }
+            FinishComposition();
+        }
+
+        private void FinishComposition()
+        {
+            if (_composition == null) return;
+            _compositionTimeout.Stop();
+            _composition = null;
+            _compositionEditor = null;
+            App.FinishLiveComposition(Note);
+        }
+
+        private void DeferCompositionEnd(TextComposition composition)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            {
+                if (ReferenceEquals(_composition, composition)) FinishComposition();
+            }));
+        }
+
         // The title box takes its own clicks, so a drag never starts from it; its focus keeps the note shown.
         protected void WireHeader(FrameworkElement header, TextBox title, Button pin, Button color, Button opacity, Button close)
         {
+            _title = title;
+            _colorButton = color;
             AttachDragHandle(header);
             AttachPinButton(pin);
             AttachOpacityButton(opacity);
             title.Text = Note.Title;
-            title.TextChanged += (_, _) => { Note.Title = title.Text; App.NoteChanged(Note); };
+            title.TextChanged += (_, _) =>
+            {
+                if (ApplyingLive || LiveReadOnly) return;
+                Note.Title = title.Text;
+                App.NoteChanged(Note);
+            };
+            if (header.Parent is DockPanel parent)
+            {
+                _liveStatus = new TextBlock
+                {
+                    Margin = new Thickness(12, 4, 10, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed
+                };
+                _liveStatus.SetResourceReference(ForegroundProperty, "InkMutedBrush");
+                DockPanel.SetDock(_liveStatus, Dock.Top);
+                parent.Children.Insert(1, _liveStatus);
+            }
+            void CompositionStarted(object sender, TextCompositionEventArgs e)
+            {
+                var editor = e.OriginalSource as IInputElement;
+                if (editor is not TextBox and not BoldTextBox) editor = Keyboard.FocusedElement;
+                if (editor is not TextBox and not BoldTextBox) return;
+                _composition = e.TextComposition;
+                _compositionEditor = editor;
+                _compositionTimeout.Stop();
+                _compositionTimeout.Start();
+            }
+            AddHandler(TextCompositionManager.PreviewTextInputStartEvent, new TextCompositionEventHandler(CompositionStarted), true);
+            AddHandler(TextCompositionManager.PreviewTextInputUpdateEvent, new TextCompositionEventHandler(CompositionStarted), true);
+            AddHandler(TextCompositionManager.PreviewTextInputEvent, new TextCompositionEventHandler((_, e) =>
+            {
+                if (ReferenceEquals(_composition, e.TextComposition)) DeferCompositionEnd(e.TextComposition);
+            }), true);
+            AddHandler(Keyboard.LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
+            {
+                if (_composition is { } composition && e.OldFocus == _compositionEditor) DeferCompositionEnd(composition);
+            }), true);
             color.Click += (_, _) =>
             {
                 Note.Color = NoteColors.All[(NoteColors.IndexOf(Note.Color) + 1) % NoteColors.All.Length];
@@ -116,12 +260,14 @@ namespace StickyEdge
             menu.Items.Add(new Separator());
             AddAction(menu, "이미지 추가", () => WithNoteOpen(() =>
             {
+                if (LiveReadOnly) return;
                 if (NoteMedia.PickImage(this) is NoteAttachment attachment) AddImage(attachment);
             }));
             AddAction(menu, "클립보드 이미지 붙여넣기", PasteImage);
             AddAction(menu, "손글씨", EditInk);
             AddAction(menu, "출처 링크 편집", () => WithNoteOpen(() =>
             {
+                if (LiveReadOnly) return;
                 if (!NoteMedia.EditSource(this, Note.SourceUrl, out var url)) return;
                 Note.SourceUrl = url;
                 if (url != null) Note.SourceTitle ??= new Uri(url).Host;
@@ -164,6 +310,7 @@ namespace StickyEdge
                 var menu = new ContextMenu();
                 AddAction(menu, "이미지 삭제", () =>
                 {
+                    if (LiveReadOnly) return;
                     Note.Attachments?.Remove(attachment);
                     RefreshMedia();
                     App.NoteChanged(Note);
@@ -203,6 +350,7 @@ namespace StickyEdge
 
         private void EditInk() => WithNoteOpen(() =>
         {
+            if (LiveReadOnly) return;
             if (!NoteMedia.EditInk(this, Note.Ink, out var strokes)) return;
             Note.Ink = strokes;
             RefreshMedia();
@@ -211,6 +359,7 @@ namespace StickyEdge
 
         private void AddImage(NoteAttachment attachment)
         {
+            if (LiveReadOnly) return;
             Note.Attachments ??= new();
             Note.Attachments.Add(attachment);
             RefreshMedia();

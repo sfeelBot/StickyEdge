@@ -11,21 +11,54 @@ namespace StickyEdge
 
     public static class NoteSyncRouting
     {
-        public static string? EffectiveFolder(NoteData note, string? globalFolder) => note.SyncFolder ?? globalFolder;
+        public static bool ShouldPreserveLiveDraft(NoteData note, NoteData seed) =>
+            !note.LiveSync && note.SyncedVersion != note.UpdatedAt && LiveNoteDocument.DiffersFromSeed(note, seed);
+
+        public static string? EffectiveFolder(NoteData note, string? globalFolder) =>
+            note.Personal ? null : note.SyncFolder ?? globalFolder;
+
+        public static bool IsLiveFenced(AppState state, string id) =>
+            state.LeftLiveNotes.Contains(id) || state.ReservedLiveNotes.Contains(id) || Find(state, id)?.LiveSync == true;
+
+        public static bool CanChangeDefaultFolder(AppState state, string? folder) =>
+            SameFolder(state.SyncFolder, folder) || !state.Notes.Any(note =>
+                !note.Personal && note.SyncFolder == null && IsLiveFenced(state, note.Id));
+
+        public static NoteData MakePersonalCopy(AppState state, NoteData note)
+        {
+            var copy = NoteFolderSync.Snapshot(note).Content!;
+            copy.Id = Guid.NewGuid().ToString("N");
+            copy.Personal = true;
+            copy.X = note.X;
+            copy.Y = note.Y;
+            copy.MonitorName = note.MonitorName;
+            copy.Width = note.Width;
+            copy.Height = note.Height;
+            copy.Side = note.Side;
+            copy.Pinned = note.Pinned;
+            copy.Opacity = note.Opacity;
+            copy.Closed = note.Closed;
+            copy.UpdatedAt = DateTimeOffset.UtcNow;
+            state.LeftLiveNotes.Add(note.Id);
+            state.ReservedLiveNotes.Remove(note.Id);
+            state.Notes.Remove(note);
+            state.Notes.Add(copy);
+            return copy;
+        }
 
         public static IReadOnlyList<FolderSyncBatch> Partition(AppState state)
         {
             var revisions = new List<(string Folder, NoteRevision Revision)>();
             foreach (var note in state.Notes)
             {
-                if (EffectiveFolder(note, state.SyncFolder) is string folder)
+                if (!IsLiveFenced(state, note.Id) && EffectiveFolder(note, state.SyncFolder) is string folder)
                     revisions.Add((folder, NoteFolderSync.Snapshot(note)));
             }
             foreach (var deleted in state.DeletedNotes)
             {
                 string? folder = state.DeletedNoteFolders.TryGetValue(deleted.Key, out var recorded)
                     ? recorded : state.SyncFolder;
-                if (folder != null && Guid.TryParse(deleted.Key, out _))
+                if (folder != null && Guid.TryParse(deleted.Key, out _) && !IsLiveFenced(state, deleted.Key))
                     revisions.Add((folder, new NoteRevision(deleted.Key, deleted.Value, null)
                     {
                         BaseVersion = state.DeletedNoteSyncedVersions.TryGetValue(deleted.Key, out var basis) ? basis : null
@@ -60,9 +93,10 @@ namespace StickyEdge
 
         public static void RecordDeletion(AppState state, NoteData note, DateTimeOffset deletedAt)
         {
+            if (IsLiveFenced(state, note.Id)) return;
             string? folder = EffectiveFolder(note, state.SyncFolder);
             state.Notes.Remove(note);
-            if (!Guid.TryParse(note.Id, out _)) return;
+            if (note.Personal || !Guid.TryParse(note.Id, out _)) return;
             state.DeletedNotes[note.Id] = NoteFolderSync.NextVersion(deletedAt, note.UpdatedAt);
             if (note.SyncedVersion is DateTimeOffset basis) state.DeletedNoteSyncedVersions[note.Id] = basis;
             if (folder == null || SameFolder(folder, state.SyncFolder)) state.DeletedNoteFolders.Remove(note.Id);
@@ -71,6 +105,7 @@ namespace StickyEdge
 
         public static void SetDefaultFolder(AppState state, string? folder)
         {
+            if (!CanChangeDefaultFolder(state, folder)) return;
             if (!SameFolder(state.SyncFolder, folder))
             {
                 foreach (var note in state.Notes.Where(note => note.SyncFolder == null)) note.SyncedVersion = null;
@@ -82,6 +117,7 @@ namespace StickyEdge
 
         public static bool MatchesLocal(AppState state, string folder, NoteRevision expected)
         {
+            if (IsLiveFenced(state, expected.Id)) return false;
             var note = Find(state, expected.Id);
             if (note != null)
                 return expected.Content != null && note.UpdatedAt == expected.Version &&
@@ -94,6 +130,7 @@ namespace StickyEdge
 
         public static bool RecordBase(AppState state, string folder, NoteRevision sent, DateTimeOffset version)
         {
+            if (IsLiveFenced(state, sent.Id)) return false;
             var note = Find(state, sent.Id);
             bool matches = MatchesLocal(state, folder, sent);
             if (note != null && SameFolder(EffectiveFolder(note, state.SyncFolder), folder))
@@ -114,6 +151,7 @@ namespace StickyEdge
 
         public static bool CanApplyIncoming(AppState state, string folder, NoteRevision change, NoteRevision? expected = null)
         {
+            if (IsLiveFenced(state, change.Id)) return false;
             if (expected != null) return MatchesLocal(state, folder, expected);
             var existing = Find(state, change.Id);
             bool wasDeleted = existing == null && state.DeletedNotes.ContainsKey(change.Id);
@@ -170,7 +208,7 @@ namespace StickyEdge
         public static bool SameFolder(string? left, string? right) => left == null && right == null ||
             left != null && right != null && string.Equals(Canonical(left), Canonical(right), StringComparison.OrdinalIgnoreCase);
 
-        private static string Canonical(string folder)
+        internal static string Canonical(string folder)
         {
             try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)); }
             catch (ArgumentException) { return folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }

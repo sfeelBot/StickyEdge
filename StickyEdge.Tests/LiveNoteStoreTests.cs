@@ -24,6 +24,9 @@ namespace StickyEdge.Tests
             if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
         }
 
+        private static bool SaveFromCurrent(LiveNoteStore store, NoteData edit) =>
+            store.LoadedView(Id) is LiveNoteView basis && store.SaveEdit(Id, edit, basis) != null;
+
         [Fact]
         public void FirstSeedWinsAndHalfWrittenSeedStaysReservedButUnreadable()
         {
@@ -46,7 +49,7 @@ namespace StickyEdge.Tests
             Assert.Contains(Id, fresh.Discover());
             Assert.Null(fresh.Enable(Id, new NoteData { Text = "replacement" }));
             Assert.Null(fresh.Load(Id));
-            Assert.False(fresh.SaveEdit(Id, new NoteData { Text = "offline" }));
+            Assert.False(SaveFromCurrent(fresh, new NoteData { Text = "offline" }));
             Assert.Equal("{", File.ReadAllText(seed));
         }
 
@@ -107,16 +110,16 @@ namespace StickyEdge.Tests
         {
             var store = new LiveNoteStore(Share, Local);
             store.Enable(Id, new NoteData { Text = "seed" });
-            Assert.False(store.SaveEdit(Id, new NoteData { Text = "seed!" }));
+            Assert.False(SaveFromCurrent(store, new NoteData { Text = "seed!" }));
             Assert.NotNull(store.Load(Id));
             string log = Path.Combine(Live, store.WriterId.ToString("D") + ".log");
             Directory.Move(Share, Share + ".offline");
             var edit = store.LoadedView(Id)!.Content;
             edit.Text = "seed!";
-            Assert.True(store.SaveEdit(Id, edit));
+            Assert.True(SaveFromCurrent(store, edit));
             var restart = new LiveNoteStore(Share, Local);
             Assert.Equal(store.WriterId, restart.WriterId);
-            Assert.False(restart.SaveEdit(Id, edit));
+            Assert.False(SaveFromCurrent(restart, edit));
             Assert.Null(restart.Load(Id));
             Directory.Move(Share + ".offline", Share);
             Assert.Equal("seed!", restart.Load(Id)!.Content.Text);
@@ -131,7 +134,7 @@ namespace StickyEdge.Tests
             Assert.True(restart.Delete(Id));
             restart.Flush(Id);
             Assert.True(peer.Load(Id)!.Deleted);
-            Assert.False(peer.SaveEdit(Id, edit));
+            Assert.False(SaveFromCurrent(peer, edit));
         }
 
         [Fact]
@@ -140,7 +143,7 @@ namespace StickyEdge.Tests
             var store = new LiveNoteStore(Share, Local);
             store.Enable(Id, new NoteData());
             store.Load(Id);
-            Assert.True(store.SaveEdit(Id, new NoteData { Text = "한😀" }));
+            Assert.True(SaveFromCurrent(store, new NoteData { Text = "한😀" }));
             string log = Path.Combine(Live, store.WriterId.ToString("D") + ".log");
             File.WriteAllText(log, Insert.Replace(Peer, store.WriterId.ToString("D")) + "\n");
             var restart = new LiveNoteStore(Share, Local);
@@ -158,7 +161,7 @@ namespace StickyEdge.Tests
             string block = Path.Combine(Local, "live-pending");
             File.WriteAllText(block, "");
 
-            Assert.ThrowsAny<IOException>(() => store.SaveEdit(Id, new NoteData { Text = "held" }));
+            Assert.ThrowsAny<IOException>(() => SaveFromCurrent(store, new NoteData { Text = "held" }));
             Assert.Equal("held", store.LoadedView(Id)!.Content.Text);
             Assert.ThrowsAny<IOException>(() => store.Flush(Id));
             Assert.Empty(Directory.GetFiles(Live, "*.log"));
@@ -174,7 +177,7 @@ namespace StickyEdge.Tests
             var store = new LiveNoteStore(Share, Local);
             store.Enable(Id, new NoteData());
             store.Load(Id);
-            Assert.True(store.SaveEdit(Id, new NoteData { Text = "local" }));
+            Assert.True(SaveFromCurrent(store, new NoteData { Text = "local" }));
             string log = Path.Combine(Live, store.WriterId.ToString("D") + ".log");
             File.WriteAllText(log, Insert.Replace(Peer, store.WriterId.ToString("D"))
                 .Replace("\"counter\":1", "\"counter\":10") + "\n");
@@ -206,8 +209,8 @@ namespace StickyEdge.Tests
                 await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 await Task.Run(() =>
                 {
-                    Assert.True(a.SaveEdit(Id, new NoteData { Text = "offline" }));
-                    Assert.True(b.SaveEdit(Id, new NoteData { Text = "second folder" }));
+                    Assert.True(SaveFromCurrent(a, new NoteData { Text = "offline" }));
+                    Assert.True(SaveFromCurrent(b, new NoteData { Text = "second folder" }));
                     b.Flush(Id);
                     Assert.Equal("second folder", b.Load(Id)!.Content.Text);
                 }).WaitAsync(TimeSpan.FromSeconds(5));
@@ -228,7 +231,7 @@ namespace StickyEdge.Tests
             var edited = store.Load(Id)!.Content;
             edited.SourceUrl = null;
             edited.Attachments = null;
-            Assert.True(store.SaveEdit(Id, edited));
+            Assert.True(SaveFromCurrent(store, edited));
 
             var restart = new LiveNoteStore(Share, Local);
             Assert.Null(restart.Load(Id)!.Content.SourceUrl);
@@ -250,12 +253,12 @@ namespace StickyEdge.Tests
             var rendered = store.Load(Id)!;
             var peerEdit = peer.Load(Id)!.Content;
             peerEdit.Text = "aXb";
-            Assert.True(peer.SaveEdit(Id, peerEdit));
+            Assert.True(SaveFromCurrent(peer, peerEdit));
             peer.Flush(Id);
             Assert.Equal("aXb", store.Load(Id)!.Content.Text);
 
             rendered.Content.Text = "ab!";
-            Assert.True(store.SaveEdit(Id, rendered.Content, rendered));
+            Assert.NotNull(store.SaveEdit(Id, rendered.Content, rendered));
             store.Flush(Id);
             Assert.Equal("aXb!", peer.Load(Id)!.Content.Text);
         }

@@ -15,7 +15,7 @@ namespace StickyEdge
 
     public enum SyncDecision { Unchanged, Publish, Receive, RecordBase, Conflict }
     public sealed record NoteExchange(NoteRevision? Local, NoteRevision Remote, SyncDecision Decision);
-    public enum NoteMoveResult { Moved, SourceIsNewer, DestinationIsNewer, DestinationUnavailable, SourceCleanupFailed }
+    public enum NoteMoveResult { Moved, SourceIsNewer, DestinationIsNewer, DestinationUnavailable, SourceCleanupFailed, LiveNote }
 
     public static class NoteFolderSync
     {
@@ -71,7 +71,7 @@ namespace StickyEdge
             return SameContent(local.Content, remote.Content) ? SyncDecision.RecordBase : SyncDecision.Conflict;
         }
 
-        private static bool SameContent(NoteData? left, NoteData? right)
+        internal static bool SameContent(NoteData? left, NoteData? right)
         {
             if (left == null || right == null) return left == right;
             return JsonSerializer.SerializeToUtf8Bytes(CopyContent(left)).AsSpan()
@@ -83,13 +83,13 @@ namespace StickyEdge
 
         public static NoteRevision? Resolve(string folder, NoteRevision local, NoteRevision remote, bool keepMine, DateTimeOffset now)
         {
+            if (LiveNoteStore.HasSeed(folder, local.Id)) return null;
             string path = Path.Combine(folder, local.Id + ".stickyedge.json");
             var current = Read(path);
             if (current?.Version != remote.Version || !SameContent(current.Content, remote.Content)) return null;
-            if (!keepMine) return current;
+            if (!keepMine) return LiveNoteStore.HasSeed(folder, local.Id) ? null : current;
             var chosen = local with { Version = NextVersion(now, remote.Version) };
-            Write(path, chosen);
-            return chosen;
+            return PublishSnapshot(folder, path, chosen) ? chosen : null;
         }
 
         public static IReadOnlyList<NoteRevision> Exchange(string folder, IEnumerable<NoteRevision> revisions)
@@ -110,6 +110,7 @@ namespace StickyEdge
                 if (!Guid.TryParse(id, out _)) continue;
                 local.TryGetValue(id, out var ours);
                 local.Remove(id);
+                if (LiveNoteStore.HasSeed(folder, id)) continue;
                 // Give the cloud provider time to finish downloading a remote file before treating it as usable.
                 NoteRevision? remote;
                 try
@@ -125,13 +126,15 @@ namespace StickyEdge
                 if (decision == SyncDecision.Publish && ours != null)
                 {
                     remote = ours with { Version = NextVersion(ours.Version, remote.Version) };
-                    Write(path, remote);
+                    if (!PublishSnapshot(folder, path, remote)) continue;
                 }
+                else if (LiveNoteStore.HasSeed(folder, id)) continue;
                 if (decision != SyncDecision.Unchanged) exchanges.Add(new(ours, remote, decision));
             }
             foreach (var ours in local.Values)
             {
-                Write(Path.Combine(folder, ours.Id + ".stickyedge.json"), ours);
+                if (LiveNoteStore.HasSeed(folder, ours.Id)) continue;
+                if (!PublishSnapshot(folder, Path.Combine(folder, ours.Id + ".stickyedge.json"), ours)) continue;
                 exchanges.Add(new(ours, ours, SyncDecision.Publish));
             }
         }
@@ -139,6 +142,12 @@ namespace StickyEdge
         public static NoteMoveResult Move(string? source, string? destination, NoteRevision revision)
         {
             if (SameFolder(source, destination)) return NoteMoveResult.Moved;
+            try
+            {
+                if (source != null && LiveNoteStore.HasSeed(source, revision.Id) ||
+                    destination != null && LiveNoteStore.HasSeed(destination, revision.Id)) return NoteMoveResult.LiveNote;
+            }
+            catch (Exception error) when (IsFileError(error)) { return NoteMoveResult.DestinationUnavailable; }
             if (source != null)
             {
                 try
@@ -157,6 +166,7 @@ namespace StickyEdge
                         string.Equals(change.Id, revision.Id, StringComparison.OrdinalIgnoreCase) &&
                         change.Version > revision.Version))
                         return NoteMoveResult.DestinationIsNewer;
+                    if (LiveNoteStore.HasSeed(destination, revision.Id)) return NoteMoveResult.LiveNote;
                 }
                 catch (Exception error) when (IsFileError(error)) { return NoteMoveResult.DestinationUnavailable; }
             }
@@ -167,6 +177,7 @@ namespace StickyEdge
                 var sourceRevision = Read(path);
                 if (sourceRevision != null && Decide(revision, sourceRevision) is SyncDecision.Receive or SyncDecision.Conflict)
                     return destination == null ? NoteMoveResult.SourceIsNewer : NoteMoveResult.SourceCleanupFailed;
+                if (LiveNoteStore.HasSeed(source, revision.Id)) return NoteMoveResult.LiveNote;
                 if (File.Exists(path)) File.Delete(path);
                 return NoteMoveResult.Moved;
             }
@@ -198,14 +209,19 @@ namespace StickyEdge
 
         private static bool IsFileError(Exception error) => error is IOException or UnauthorizedAccessException or ArgumentException or JsonException;
 
-        internal static void Write<T>(string destination, T revision)
+        private static bool PublishSnapshot(string folder, string destination, NoteRevision revision) =>
+            Write(destination, revision, () => !LiveNoteStore.HasSeed(folder, revision.Id));
+
+        internal static bool Write<T>(string destination, T revision, Func<bool>? canPublish = null)
         {
             var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 using (var file = File.Open(temporary, FileMode.CreateNew, FileAccess.Write))
                     JsonSerializer.Serialize(file, revision);
+                if (canPublish?.Invoke() == false) return false;
                 File.Move(temporary, destination, overwrite: true);
+                return true;
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }

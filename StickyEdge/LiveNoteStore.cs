@@ -12,16 +12,57 @@ namespace StickyEdge
 {
     public sealed class LiveNoteView
     {
-        internal LiveNoteView(NoteData content, bool deleted, EditBase basis)
+        internal LiveNoteView(NoteData content, bool deleted, EditBase basis, NoteData seed, long editVersion)
         {
             Content = content;
             Deleted = deleted;
             Basis = basis;
+            Seed = seed;
+            EditVersion = editVersion;
         }
 
         public NoteData Content { get; }
         public bool Deleted { get; }
         internal EditBase Basis { get; }
+        internal NoteData Seed { get; }
+        internal long EditVersion { get; }
+
+        internal bool SameBody(LiveNoteView other)
+        {
+            if (Basis.Body.Length != other.Basis.Body.Length) return false;
+            for (int i = 0; i < Basis.Body.Length; i++)
+                if (Basis.Body[i].Text != other.Basis.Body[i].Text || Basis.Body[i].Style != other.Basis.Body[i].Style)
+                    return false;
+            return (Content.BulletParagraphs ?? []).SequenceEqual(other.Content.BulletParagraphs ?? []);
+        }
+
+        public static int MapOffset(LiveNoteView from, LiveNoteView to, int offset, bool title)
+        {
+            var before = title ? from.Basis.Title : from.Basis.Body;
+            var after = title ? to.Basis.Title : to.Basis.Body;
+            if (before.Length == 0 || after.Length == 0)
+                return title && before.Length == 0 && after.Length == 0 ? Math.Min(offset, to.Content.Title.Length) : 0;
+            if (offset <= 0) return 0;
+            var positions = new Dictionary<LiveAtomId, int>();
+            int position = 0;
+            foreach (var atom in after)
+            {
+                position += atom.Text.Length;
+                positions.Add(atom.Id, position);
+            }
+            int boundary = 0;
+            while (boundary < before.Length && offset >= before[boundary].Text.Length)
+                offset -= before[boundary++].Text.Length;
+            for (int distance = 0; distance < before.Length; distance++)
+            {
+                int left = boundary - 1 - distance;
+                if (left >= 0 && positions.TryGetValue(before[left].Id, out position)) return position;
+                int right = boundary + distance;
+                if (right < before.Length && positions.TryGetValue(before[right].Id, out position))
+                    return position - before[right].Text.Length;
+            }
+            return 0;
+        }
     }
 
     public sealed class LiveNoteStore
@@ -35,6 +76,13 @@ namespace StickyEdge
         private readonly object _shareLock = new();
         public Guid WriterId { get; }
         public long LastBytesRead { get; private set; }
+        internal string[] SessionIds => _notes.Keys.ToArray();
+
+        internal bool HasPending(string id)
+        {
+            if (!_notes.TryGetValue(id, out var session)) return false;
+            lock (session) return session.Pending.Count != 0;
+        }
 
         public LiveNoteStore(string folder, string? localRoot = null, Action<string>? diagnostic = null)
         {
@@ -94,7 +142,7 @@ namespace StickyEdge
                 {
                     var seed = ReadSeed(Path.Combine(directory, "seed.json"));
                     if (seed == null) return null;
-                    session = new Session(new LiveNoteDocument(seed), ReadPending(noteId));
+                    session = new Session(seed, ReadPending(noteId));
                     _notes[noteId] = session;
                 }
                 foreach (string path in Directory.EnumerateFiles(directory, "*.log"))
@@ -123,26 +171,79 @@ namespace StickyEdge
             lock (session) return session.Loaded ? View(noteId, session) : null;
         }
 
-        public bool SaveEdit(string noteId, NoteData edited, LiveNoteView? rendered = null) =>
-            Queue(noteId, document => rendered == null
-                ? document.Edit(WriterId, edited)
-                : document.Edit(WriterId, edited, rendered.Basis));
-
-        public bool Delete(string noteId) => Queue(noteId, document => [document.Delete(WriterId)]);
-
-        private bool Queue(string noteId, Func<LiveNoteDocument, IReadOnlyList<LiveNoteOperation>> edit)
+        public LiveNoteView? SaveEdit(string noteId, NoteData edited, LiveNoteView rendered)
         {
-            noteId = NoteId(noteId);
-            if (!_notes.TryGetValue(noteId, out var session)) return false;
+            var next = StageEdit(noteId, edited, rendered);
+            if (next != null) PersistPending(noteId);
+            return next;
+        }
+
+        public LiveNoteView? StageEdit(string noteId, NoteData edited, LiveNoteView rendered)
+        {
+            if (!_notes.TryGetValue(NoteId(noteId), out var session)) return null;
+            lock (session)
+            {
+                if (!session.Loaded || session.Document.Deleted) return null;
+                var operations = session.Document.Edit(WriterId, edited, rendered.Basis, out var next);
+                Stage(session, operations);
+                return new(edited, false, next, session.Seed, session.EditVersion);
+            }
+        }
+
+        public bool Delete(string noteId)
+        {
+            if (!StageDelete(noteId)) return false;
+            PersistPending(noteId);
+            return true;
+        }
+
+        internal bool StageDelete(string noteId)
+        {
+            if (!_notes.TryGetValue(NoteId(noteId), out var session)) return false;
             lock (session)
             {
                 if (!session.Loaded || session.Document.Deleted) return false;
-                var operations = edit(session.Document);
-                session.Pending.AddRange(operations);
-                session.Document.Merge(operations);
-                if (operations.Count > 0) session.Dirty = true;
-                if (session.Dirty) Persist(noteId, session);
+                Stage(session, [session.Document.Delete(WriterId)]);
                 return true;
+            }
+        }
+
+        private static void Stage(Session session, IReadOnlyList<LiveNoteOperation> operations)
+        {
+            if (operations.Count == 0) return;
+            session.Pending.AddRange(operations);
+            session.Document.Merge(operations);
+            session.Revision++;
+            session.EditVersion++;
+        }
+
+        internal bool IncludesLatestEdit(string id, LiveNoteView view)
+        {
+            if (!_notes.TryGetValue(id, out var session)) return false;
+            lock (session) return view.Basis.Document == session.Document && view.EditVersion == session.EditVersion;
+        }
+
+        public void PersistPending(string noteId) => DurablePending(NoteId(noteId));
+
+        private LiveNoteOperation[] DurablePending(string noteId)
+        {
+            if (!_notes.TryGetValue(noteId, out var session)) return [];
+            lock (session.JournalLock)
+            {
+                LiveNoteOperation[] pending;
+                long revision;
+                lock (session)
+                {
+                    pending = session.Pending.ToArray();
+                    revision = session.Revision;
+                }
+                if (revision == session.PersistedRevision) return pending;
+                Directory.CreateDirectory(_outbox);
+                string path = Path.Combine(_outbox, noteId + ".json");
+                if (pending.Length == 0) File.Delete(path);
+                else WriteLocal(path, new Journal(_folder, pending), overwrite: true);
+                session.PersistedRevision = revision;
+                return pending;
             }
         }
 
@@ -153,14 +254,9 @@ namespace StickyEdge
             lock (_shareLock)
             {
                 LastBytesRead = 0;
-                LiveNoteOperation[] pending;
-                lock (session)
-                {
-                    if (!session.Loaded) return;
-                    if (session.Dirty) Persist(noteId, session);
-                    if (session.Pending.Count == 0) return;
-                    pending = session.Pending.ToArray();
-                }
+                lock (session) if (!session.Loaded) return;
+                var pending = DurablePending(noteId);
+                if (pending.Length == 0) return;
                 string directory = NoteDirectory(noteId);
                 if (!File.Exists(Path.Combine(directory, "seed.json")))
                     throw new IOException("The live note seed is unavailable.");
@@ -187,12 +283,9 @@ namespace StickyEdge
                 {
                     // Match only the batch that was durably queued before opening the share.
                     var confirmed = pending.Where(op => cursor.OwnRecords.Contains(op.Counter)).Select(op => op.Counter).ToHashSet();
-                    if (session.Pending.RemoveAll(op => confirmed.Contains(op.Counter)) > 0)
-                    {
-                        session.Dirty = true;
-                        Persist(noteId, session);
-                    }
+                    if (session.Pending.RemoveAll(op => confirmed.Contains(op.Counter)) > 0) session.Revision++;
                 }
+                PersistPending(noteId);
             }
         }
 
@@ -291,16 +384,7 @@ namespace StickyEdge
             if (journal == null || !string.Equals(journal.Folder, _folder, StringComparison.OrdinalIgnoreCase) ||
                 journal.Operations == null || journal.Operations.Any(op => op == null || op.Writer != WriterId || !Valid(op)))
                 throw new IOException($"Invalid live note journal in {path}.");
-            return journal.Operations;
-        }
-
-        private void Persist(string noteId, Session session)
-        {
-            Directory.CreateDirectory(_outbox);
-            string path = Path.Combine(_outbox, noteId + ".json");
-            if (session.Pending.Count == 0) File.Delete(path);
-            else WriteLocal(path, new Journal(_folder, session.Pending), overwrite: true);
-            session.Dirty = false;
+            return journal.Operations.ToList();
         }
 
         private static Guid ReadWriterId(string path)
@@ -332,6 +416,17 @@ namespace StickyEdge
         }
 
         private string NoteDirectory(string noteId) => Path.Combine(_folder, "live", noteId);
+        internal static bool HasSeed(string folder, string id)
+        {
+            if (!IsNoteId(id)) return false;
+            try
+            {
+                File.GetAttributes(Path.Combine(folder, "live", id.ToLowerInvariant(), "seed.json"));
+                return true;
+            }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+        }
         private static bool IsNoteId(string id) => Guid.TryParseExact(id, "N", out _) || Guid.TryParseExact(id, "D", out _);
         private static string NoteId(string id) => IsNoteId(id)
             ? id.ToLowerInvariant() : throw new ArgumentException("A GUID note ID is required.", nameof(id));
@@ -341,17 +436,21 @@ namespace StickyEdge
         {
             var projection = session.Document.Project();
             projection.Id = noteId;
-            return new(projection, session.Document.Deleted, session.Document.CaptureEditBase());
+            return new(projection, session.Document.Deleted, session.Document.CaptureEditBase(), session.Seed, session.EditVersion);
         }
 
-        private sealed record Journal(string Folder, List<LiveNoteOperation> Operations);
-        private sealed class Session(LiveNoteDocument document, List<LiveNoteOperation> pending)
+        private sealed record Journal(string Folder, LiveNoteOperation[] Operations);
+        private sealed class Session(NoteData seed, List<LiveNoteOperation> pending)
         {
-            public LiveNoteDocument Document { get; } = document;
+            public NoteData Seed { get; } = seed;
+            public LiveNoteDocument Document { get; } = new(seed);
             public List<LiveNoteOperation> Pending { get; } = pending;
             public Dictionary<Guid, Cursor> Cursors { get; } = new();
             public bool Loaded { get; set; }
-            public bool Dirty { get; set; }
+            public object JournalLock { get; } = new();
+            public long Revision { get; set; }
+            public long EditVersion { get; set; }
+            public long PersistedRevision { get; set; }
         }
 
         private sealed class Cursor

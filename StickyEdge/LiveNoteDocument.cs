@@ -38,6 +38,9 @@ namespace StickyEdge
         private long _clock;
         public bool Deleted { get; private set; }
 
+        internal static bool DiffersFromSeed(NoteData note, NoteData seed) =>
+            !NoteFolderSync.SameContent(new LiveNoteDocument(note).Project(), new LiveNoteDocument(seed).Project());
+
         public LiveNoteDocument(NoteData seed)
         {
             _checklist = seed.Kind == "check";
@@ -89,19 +92,25 @@ namespace StickyEdge
         public IReadOnlyList<LiveNoteOperation> Edit(Guid writer, NoteData edited) =>
             Edit(writer, edited, CaptureEditBase());
 
-        internal IReadOnlyList<LiveNoteOperation> Edit(Guid writer, NoteData edited, EditBase basis)
+        internal IReadOnlyList<LiveNoteOperation> Edit(Guid writer, NoteData edited, EditBase basis) =>
+            Edit(writer, edited, basis, out _);
+
+        internal IReadOnlyList<LiveNoteOperation> Edit(Guid writer, NoteData edited, EditBase basis, out EditBase next)
         {
             if (writer == Guid.Empty) throw new ArgumentException("A writer ID is required.", nameof(writer));
             if (basis.Document != this) throw new ArgumentException("The view belongs to a different live session.", nameof(basis));
             var operations = new List<LiveNoteOperation>();
+            next = basis;
             if (Deleted) return operations;
             long counter = _clock;
             if (!_checklist)
             {
-                EditSequence(basis.Title, "title", Scalars(edited.Title));
+                var title = EditSequence(basis.Title, "title", Scalars(edited.Title));
                 var body = Scalars(edited.Text, edited.BoldSpans, edited.StyledSpans);
-                var ids = EditSequence(basis.Body, "text", body);
+                var visible = EditSequence(basis.Body, "text", body);
+                var ids = visible.Select(atom => atom.Id).ToArray();
                 var bullets = BulletAnchors(body, ids, edited.BulletParagraphs).ToHashSet();
+                next = new(this, title, visible, bullets, basis.Fields);
                 foreach (var anchor in ids.Prepend(Start))
                 {
                     bool wanted = bullets.Contains(anchor);
@@ -109,16 +118,18 @@ namespace StickyEdge
                         operations.Add(new(Next(), writer, "bullet", After: anchor, Enabled: wanted));
                 }
             }
-            foreach (var (field, value) in Fields(edited))
+            var fields = Fields(edited).ToDictionary(entry => entry.Item1, entry => entry.Item2);
+            foreach (var (field, value) in fields)
             {
                 if (!JsonElement.DeepEquals(value, basis.Fields[field]))
                     operations.Add(new(Next(), writer, "set", field, Value: value));
             }
+            next = next with { Fields = fields };
             return operations;
 
             long Next() => checked(++counter);
 
-            LiveAtomId[] EditSequence(VisibleAtom[] current, string field, Scalar[] desired)
+            VisibleAtom[] EditSequence(VisibleAtom[] current, string field, Scalar[] desired)
             {
                 int prefix = 0;
                 while (prefix < Math.Min(current.Length, desired.Length) &&
@@ -160,7 +171,7 @@ namespace StickyEdge
                             operations.Add(new(Next(), writer, "style", field, Ranges: ranges, Flag: flag, Enabled: enabled));
                     }
                 }
-                return ids;
+                return desired.Select((scalar, i) => new VisibleAtom(ids[i], scalar.Text, scalar.Style)).ToArray();
             }
         }
 

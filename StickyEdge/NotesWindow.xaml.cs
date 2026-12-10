@@ -51,8 +51,11 @@ namespace StickyEdge
                     var title = string.IsNullOrWhiteSpace(note.Title) ? note.Kind == "check" ? "체크리스트" : "글 메모" : note.Title;
                     if (preview.Length == 0) preview = note.SourceTitle ?? (note.Attachments?.Count > 0 ? "이미지 메모" : note.Ink?.Length > 0 ? "손글씨 메모" : "내용 없음");
                     var accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(NoteColors.Strips[NoteColors.IndexOf(note.Color)]));
-                    string folder = note.SyncFolder == null ? "" : "공유 폴더 · " + FolderLabel(note.SyncFolder);
-                    return new Card(note, title, preview, note.Closed ? "보관됨" : "화면에 표시", folder, note.SyncFolder, accent);
+                    string? effective = NoteSyncRouting.EffectiveFolder(note, App.SyncFolder);
+                    string mode = effective == null ? "개인" : note.LiveSync ? "공유+글자단위" : "공유";
+                    string folder = note.SyncFolder == null ? mode : mode + " · " + FolderLabel(note.SyncFolder);
+                    return new Card(note, title, preview, App.LiveNotice(note) ?? (note.Closed ? "보관됨" : "화면에 표시"),
+                        folder, effective, accent);
                 }).ToArray();
             Notes.ItemsSource = cards;
             foreach (var card in cards.Where(card => selected.Contains(card.Note.Id))) Notes.SelectedItems.Add(card);
@@ -88,13 +91,13 @@ namespace StickyEdge
             if (ItemsControl.ContainerFromElement(Notes, e.OriginalSource as DependencyObject) is ListBoxItem)
                 OpenSelected(sender, e);
         }
-        private void DeleteSelected(object sender, RoutedEventArgs e)
+        private async void DeleteSelected(object sender, RoutedEventArgs e)
         {
             var cards = SelectedCards;
             if (cards.Length == 0) return;
             var deleted = new HashSet<string>(cards.Select(card => card.Note.Id));
             string? next = NoteBatch.NextSelectionId(Notes.Items.OfType<Card>().Select(card => card.Note.Id).ToArray(), deleted);
-            if (!App.DeleteNotes(cards.Select(card => card.Note), this)) return;
+            if (!await App.DeleteNotes(cards.Select(card => card.Note), this) || !IsVisible) return;
             Refresh(next == null ? Array.Empty<string>() : new[] { next });
             Notes.Focus();
             if (next != null && Notes.SelectedItem is Card selected &&
@@ -116,6 +119,26 @@ namespace StickyEdge
             useDefault.Click += async (_, _) => await App.UseDefaultNoteSyncFolder(this, selected);
             menu.Items.Add(choose);
             menu.Items.Add(useDefault);
+            if (selected.Length == 1)
+            {
+                var note = selected[0];
+                var live = new MenuItem
+                {
+                    Header = "공유+글자단위",
+                    IsCheckable = true,
+                    IsChecked = note.LiveSync,
+                    IsEnabled = NoteSyncRouting.EffectiveFolder(note, App.SyncFolder) != null
+                };
+                live.Click += async (_, _) => await App.ToggleLive(note, this);
+                menu.Items.Add(new Separator());
+                menu.Items.Add(live);
+                if (!note.LiveSync && live.IsEnabled && App.HasLiveReservation(note))
+                {
+                    var leave = new MenuItem { Header = "개인 복사본으로 전환" };
+                    leave.Click += async (_, _) => await App.ToggleLive(note, this, leaveUnloaded: true);
+                    menu.Items.Add(leave);
+                }
+            }
             menu.IsOpen = true;
         }
 
