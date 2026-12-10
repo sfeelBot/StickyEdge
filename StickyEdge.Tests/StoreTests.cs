@@ -60,7 +60,20 @@ namespace StickyEdge.Tests
             var state = new Store(P).Load();
 
             Assert.True(state.CheckUpdates);
+            Assert.Null(state.LastReleaseExePath);
+            Assert.Empty(state.DeclinedReleaseUpgrades);
             Assert.Equal("old", Assert.Single(state.Notes).Id);
+        }
+
+        [Fact]
+        public void RoundTrip_KeepsPublishedPathAndDeclinedPair()
+        {
+            var store = new Store(P);
+            store.Save(new AppState { LastReleaseExePath = @"C:\Apps\StickyEdge.exe", DeclinedReleaseUpgrades = { "pair" } });
+
+            var state = store.Load();
+            Assert.Equal(@"C:\Apps\StickyEdge.exe", state.LastReleaseExePath);
+            Assert.Equal("pair", Assert.Single(state.DeclinedReleaseUpgrades));
         }
 
         [Fact]

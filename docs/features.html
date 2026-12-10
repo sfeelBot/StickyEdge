@@ -228,6 +228,7 @@
         <h3>업데이트 알림 <span class="status">v0.6.0 출시 예정</span></h3>
         <p>배포용 앱은 시작할 때와 실행 중 24시간마다 <code>api.github.com</code>에 접속해 최신 버전을 확인합니다. 요청에 앱 이름과 버전을 담으며 메모 내용은 보내지 않습니다.</p>
         <p>새 버전마다 트레이 알림을 한 번 표시합니다. 트레이 메뉴의 <strong>새 버전 vX 받기</strong>를 누르면 해당 GitHub 릴리스 페이지가 열립니다. 확인을 중단하려면 <strong>메모 모아보기 → 설정 → 업데이트 알림</strong>의 체크를 해제하세요.</p>
+        <p>직접 다운로드한 새 EXE를 열고 교체를 승인하면 기존 위치에서 새 버전이 시작됩니다. 실행 중인 v0.5.0 이하에서 업데이트할 때는 트레이의 <strong>종료</strong>를 한 번 선택한 뒤 <strong>다시 시도</strong>를 누르세요. v0.6.0 이후 앱은 메모를 저장하고 종료합니다. 앱이 종료된 상태에서는 마지막으로 기록한 배포 EXE 경로에서 이전 버전을 찾습니다.</p>
       </article>
     </section>
 
@@ -237,7 +238,7 @@
         <article class="card"><h3>자동 저장</h3><p>메모의 내용과 색, 창 위치, 고정 상태를 자동으로 저장합니다. 시계의 도시 목록과 위치·고정·켜짐 상태도 보존됩니다.</p></article>
         <article class="card"><h3>파일 위치</h3><p><code>%AppData%\StickyEdge\state.json</code><br>메모별 공유 폴더 경로도 이 PC의 상태 파일에만 저장되며 공유 메모 JSON에는 들어가지 않습니다. 저장 파일이 깨지면 <code>state.json.bad</code>로 보관한 뒤 빈 상태로 시작합니다.</p></article>
       </div>
-      <p class="callout" style="margin: 16px 0 0"><strong>한 번만 실행</strong> StickyEdge는 단일 인스턴스로 동작합니다. 이미 실행 중이면 새 인스턴스를 열지 않습니다.</p>
+      <p class="callout" style="margin: 16px 0 0"><strong>한 번만 실행</strong> 실행 중인 버전이 같거나 더 최신이면 트레이에서 기존 앱을 계속 사용합니다.</p>
     </section>
 
     <section aria-labelledby="limits">

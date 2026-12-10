@@ -12,6 +12,7 @@ namespace StickyEdge
         private const double SlotStep = 120;
 
         private static Mutex? _instanceMutex;
+        private static bool _ownsInstanceMutex;
         private static readonly Store _store = new(Store.DefaultPath);
         private static AppState? _state; // null until loaded: never save what we could not read
         private static DispatcherTimer? _saveTimer;
@@ -36,28 +37,16 @@ namespace StickyEdge
             base.OnStartup(e);
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
-            _instanceMutex = new Mutex(true, @"Local\StickyEdge.SingleInstance", out bool first);
-            if (!first)
+            _runningRelease = GetRunningRelease();
+            if (!PrepareStartup(e.Args, out bool firstRun) || _state == null)
             {
-                MessageBox.Show("이미 실행 중입니다. 트레이 아이콘(^)을 확인하세요.", "StickyEdge",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
                 Shutdown();
                 return;
             }
+            if (_runningRelease != null) ListenForUpgradeExit();
 
             DispatcherUnhandledException += OnCrash;
             SessionEnding += (_, _) => { EdgeWindow.AppExiting = true; SaveNow(); };
-
-            // No file until the first save: the balloon shows until something was saved once.
-            bool firstRun = !File.Exists(Store.DefaultPath);
-            try { _state = _store.Load(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                MessageBox.Show($"state.json 파일을 읽을 수 없어 종료합니다.\n{ex.Message}", "StickyEdge",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-                Shutdown();
-                return;
-            }
 
             _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _saveTimer.Tick += (_, _) => SaveNow();
@@ -109,8 +98,11 @@ namespace StickyEdge
             StopNotebookHotkeys();
             _syncTimer?.Stop();
             StopUpdateChecks();
+            _upgradeExitWait?.Unregister(null);
+            _upgradeExitEvent?.Dispose();
             FinalSave();
             DisposeTray();
+            if (_ownsInstanceMutex) _instanceMutex?.ReleaseMutex();
             _instanceMutex?.Dispose();
             base.OnExit(e);
         }

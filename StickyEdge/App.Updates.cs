@@ -42,14 +42,17 @@ namespace StickyEdge
             _ = CheckForUpdateAsync();
         }
 
-        private static void InitializeUpdates(System.Windows.Forms.ContextMenuStrip trayMenu)
+        private static Version? GetRunningRelease()
         {
             var assembly = typeof(App).Assembly;
             bool isRelease = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
                 .Any(attribute => attribute.Key == "StickyEdgeReleaseBuild" && attribute.Value == "true");
-            _runningRelease = ReleaseUpdates.RunningVersion(isRelease,
+            return ReleaseUpdates.RunningVersion(isRelease,
                 assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
+        }
 
+        private static void InitializeUpdates(System.Windows.Forms.ContextMenuStrip trayMenu)
+        {
             _updateItem = new System.Windows.Forms.ToolStripMenuItem { Visible = false };
             _updateItem.Click += (_, _) => OpenUpdatePage();
             trayMenu.Items.Add(_updateItem);
