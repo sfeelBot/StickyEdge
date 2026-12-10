@@ -121,9 +121,8 @@ namespace StickyEdge
             var ids = new HashSet<string>(batch.Select(note => note.Id));
             foreach (var window in Current.Windows.OfType<NoteWindow>().Where(window => ids.Contains(window.Entry.Id)).ToArray())
                 window.ForceClose();
-            _state.Notes.RemoveAll(note => ids.Contains(note.Id));
             var deletedAt = DateTimeOffset.UtcNow;
-            foreach (string id in ids.Where(id => Guid.TryParse(id, out _))) _state.DeletedNotes[id] = deletedAt;
+            foreach (var note in batch) NoteSyncRouting.RecordDeletion(_state, note, deletedAt);
             SaveNow();
             return true;
         }

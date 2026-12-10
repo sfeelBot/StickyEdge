@@ -47,6 +47,8 @@ namespace StickyEdge
         public byte[]? Ink { get; set; }
         public List<StyledSpan>? StyledSpans { get; set; }
         public List<int>? BulletParagraphs { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? SyncFolder { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool Bold { get; set; } // Legacy whole-note formatting, migrated on load.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -83,6 +85,7 @@ namespace StickyEdge
         public bool ConfirmDeletion { get; set; } = true;
         public string? SyncFolder { get; set; }
         public Dictionary<string, DateTimeOffset> DeletedNotes { get; set; } = new();
+        public Dictionary<string, string> DeletedNoteFolders { get; set; } = new();
         public List<NoteData> Notes { get; set; } = new();
         public ClockData Clock { get; set; } = new();
         public WidgetData Stopwatch { get; set; } = new();

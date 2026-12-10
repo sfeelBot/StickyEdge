@@ -71,6 +71,36 @@ namespace StickyEdge.Tests
             var r = new Store(P).Load();
             Assert.NotNull(r.Notes[0].Items);
             Assert.NotNull(r.Clock.ZoneIds);
+            Assert.NotNull(r.DeletedNoteFolders);
+        }
+
+        [Fact]
+        public void RoundTrip_KeepsDeviceLocalNoteAndTombstoneFolders()
+        {
+            var state = new AppState { SyncFolder = @"C:\shared\StickyEdge Notes" };
+            state.Notes.Add(new NoteData { Id = "n1", SyncFolder = @"D:\private\StickyEdge Notes" });
+            state.DeletedNotes["n2"] = DateTimeOffset.UtcNow;
+            state.DeletedNoteFolders["n2"] = @"E:\archive\StickyEdge Notes";
+
+            new Store(P).Save(state);
+            var restored = new Store(P).Load();
+
+            Assert.Equal(@"D:\private\StickyEdge Notes", Assert.Single(restored.Notes).SyncFolder);
+            Assert.Equal(@"E:\archive\StickyEdge Notes", restored.DeletedNoteFolders["n2"]);
+        }
+
+        [Fact]
+        public void Load_EmptySyncFoldersBecomeNoFolder()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"SyncFolder\":\"\",\"Notes\":[{\"Id\":\"n1\",\"SyncFolder\":\"  \"}]," +
+                                 "\"DeletedNoteFolders\":{\"n2\":\"\"}}");
+
+            var restored = new Store(P).Load();
+
+            Assert.Null(restored.SyncFolder);
+            Assert.Null(Assert.Single(restored.Notes).SyncFolder);
+            Assert.Empty(restored.DeletedNoteFolders);
         }
 
         [Fact]

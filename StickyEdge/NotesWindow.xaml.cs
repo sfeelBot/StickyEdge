@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,7 +11,7 @@ namespace StickyEdge
 {
     public partial class NotesWindow : Window
     {
-        private sealed record Card(NoteData Note, string Title, string Preview, string Status, Brush Accent);
+        private sealed record Card(NoteData Note, string Title, string Preview, string Status, string Folder, string? FolderPath, Brush Accent);
         private Card[] SelectedCards => Notes.Items.OfType<Card>()
             .Where(card => Notes.SelectedItems.Contains(card)).ToArray();
         private NoteSource? _source;
@@ -50,7 +51,8 @@ namespace StickyEdge
                     var title = string.IsNullOrWhiteSpace(note.Title) ? note.Kind == "check" ? "체크리스트" : "글 메모" : note.Title;
                     if (preview.Length == 0) preview = note.SourceTitle ?? (note.Attachments?.Count > 0 ? "이미지 메모" : note.Ink?.Length > 0 ? "손글씨 메모" : "내용 없음");
                     var accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(NoteColors.Strips[NoteColors.IndexOf(note.Color)]));
-                    return new Card(note, title, preview, note.Closed ? "보관됨" : "화면에 표시", accent);
+                    string folder = note.SyncFolder == null ? "" : "공유 폴더 · " + FolderLabel(note.SyncFolder);
+                    return new Card(note, title, preview, note.Closed ? "보관됨" : "화면에 표시", folder, note.SyncFolder, accent);
                 }).ToArray();
             Notes.ItemsSource = cards;
             foreach (var card in cards.Where(card => selected.Contains(card.Note.Id))) Notes.SelectedItems.Add(card);
@@ -60,14 +62,21 @@ namespace StickyEdge
             UpdateSelection();
         }
 
-        private void SearchChanged(object sender, TextChangedEventArgs e) => Refresh();
+        private void SearchChanged(object sender, TextChangedEventArgs e) => Refresh(selectFirst: true);
         private void SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSelection();
         private void UpdateSelection()
         {
             if (OpenButton == null) return;
             int selected = SelectedCards.Length;
             OpenButton.IsEnabled = CopyButton.IsEnabled = DeleteButton.IsEnabled = selected > 0;
+            FolderButton.IsEnabled = selected > 0;
             Count.Text = $"전체 {Notes.Items.Count}개 · 선택 {selected}개";
+        }
+        private static string FolderLabel(string folder)
+        {
+            string path = Path.TrimEndingDirectorySeparator(folder);
+            string? parent = Path.GetDirectoryName(path);
+            return parent == null ? path : Path.GetFileName(parent);
         }
         private void NewNote(object sender, RoutedEventArgs e) => App.AddNote("text");
         private void OpenSelected(object sender, RoutedEventArgs e)
@@ -96,6 +105,20 @@ namespace StickyEdge
             App.CopyNotes(SelectedCards.Select(card => card.Note), this);
         }
 
+        private void ShowNoteFolderMenu(object sender, RoutedEventArgs e)
+        {
+            var selected = SelectedCards.Select(card => card.Note).ToArray();
+            if (selected.Length == 0) return;
+            var menu = new ContextMenu { PlacementTarget = FolderButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var choose = new MenuItem { Header = "선택 메모 공유 폴더 지정" };
+            choose.Click += (_, _) => App.PickNoteSyncFolder(this, selected);
+            var useDefault = new MenuItem { Header = App.SyncFolder == null ? "기본 폴더 사용 (동기화 끔)" : "기본 폴더 사용" };
+            useDefault.Click += async (_, _) => await App.UseDefaultNoteSyncFolder(this, selected);
+            menu.Items.Add(choose);
+            menu.Items.Add(useDefault);
+            menu.IsOpen = true;
+        }
+
         private void ShowSettings(object sender, RoutedEventArgs e)
         {
             var menu = new ContextMenu { PlacementTarget = SettingsButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
@@ -110,12 +133,12 @@ namespace StickyEdge
             confirm.Click += (_, _) => App.SetConfirmDeletion(confirm.IsChecked);
             menu.Items.Add(confirm);
             menu.Items.Add(new Separator());
-            var folder = new MenuItem { Header = "동기화 폴더 선택", ToolTip = App.SyncFolder };
+            var folder = new MenuItem { Header = "기본 동기화 폴더 선택", ToolTip = App.SyncFolder };
             folder.Click += (_, _) => App.PickSyncFolder(this);
-            var sync = new MenuItem { Header = "지금 동기화", IsEnabled = App.SyncFolder != null };
+            var sync = new MenuItem { Header = "지금 동기화", IsEnabled = App.HasSyncFolders };
             sync.Click += async (_, _) => await App.SyncNotes(this);
-            var disconnect = new MenuItem { Header = "폴더 동기화 끄기", IsEnabled = App.SyncFolder != null };
-            disconnect.Click += (_, _) => App.StopFolderSync();
+            var disconnect = new MenuItem { Header = "기본 폴더 동기화 끄기", IsEnabled = App.SyncFolder != null };
+            disconnect.Click += (_, _) => App.StopFolderSync(this);
             menu.Items.Add(folder);
             menu.Items.Add(sync);
             menu.Items.Add(disconnect);

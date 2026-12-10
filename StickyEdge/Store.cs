@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace StickyEdge
@@ -23,10 +24,14 @@ namespace StickyEdge
                 // explicit JSON nulls bypass property initializers
                 s.Notes ??= new();
                 s.DeletedNotes ??= new();
+                s.DeletedNoteFolders ??= new();
                 s.Clock ??= new();
                 s.Stopwatch ??= new();
                 s.Timer ??= new();
                 s.Clock.ZoneIds ??= new();
+                if (string.IsNullOrWhiteSpace(s.SyncFolder)) s.SyncFolder = null;
+                foreach (var id in s.DeletedNoteFolders.Where(item => string.IsNullOrWhiteSpace(item.Value)).Select(item => item.Key).ToArray())
+                    s.DeletedNoteFolders.Remove(id);
                 // ... and so do null array entries ([null] would crash window creation)
                 s.Notes.RemoveAll(n => n == null);
                 s.Clock.ZoneIds.RemoveAll(z => z == null);
@@ -37,6 +42,7 @@ namespace StickyEdge
                     n.Title ??= "";
                     n.Attachments?.RemoveAll(attachment => attachment == null);
                     n.Text ??= "";
+                    if (string.IsNullOrWhiteSpace(n.SyncFolder)) n.SyncFolder = null;
                     n.Opacity = ClampOpacity(n.Opacity);
                     if (n.Bold && n.Text.Length > 0) n.BoldSpans ??= new() { new(0, n.Text.Length) };
                     foreach (var item in n.Items)

@@ -177,8 +177,8 @@ namespace StickyEdge
         public static void RemoveNote(string id)
         {
             if (_state == null) return;
-            _state.Notes.RemoveAll(n => n.Id == id);
-            if (Guid.TryParse(id, out _)) _state.DeletedNotes[id] = DateTimeOffset.UtcNow;
+            var note = _state.Notes.FirstOrDefault(note => note.Id == id);
+            if (note != null) NoteSyncRouting.RecordDeletion(_state, note, DateTimeOffset.UtcNow);
             SaveNow();
         }
 
