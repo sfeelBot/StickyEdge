@@ -52,6 +52,31 @@ namespace StickyEdge.Tests
         }
 
         [Fact]
+        public void Load_OldStateDefaultsToCheckingForUpdates()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, "{\"Notes\":[{\"Id\":\"old\"}]}");
+
+            var state = new Store(P).Load();
+
+            Assert.True(state.CheckUpdates);
+            Assert.Equal("old", Assert.Single(state.Notes).Id);
+        }
+
+        [Fact]
+        public void RoundTrip_KeepsUpdateOptOutAndNotifiedVersions()
+        {
+            var store = new Store(P);
+            store.Save(new AppState { CheckUpdates = false, NotifiedUpdateVersions = { "0.10.0" } });
+
+            var state = store.Load();
+
+            Assert.False(state.CheckUpdates);
+            Assert.False(state.NotifiedUpdateVersions.Add("0.10.0"));
+            Assert.True(state.NotifiedUpdateVersions.Add("0.11.0"));
+        }
+
+        [Fact]
         public void Corrupt_BacksUp()
         {
             Directory.CreateDirectory(_dir);

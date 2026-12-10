@@ -25,6 +25,7 @@ namespace StickyEdge
                 s.Notes ??= new();
                 s.DeletedNotes ??= new();
                 s.DeletedNoteFolders ??= new();
+                s.NotifiedUpdateVersions ??= new();
                 s.Clock ??= new();
                 s.Stopwatch ??= new();
                 s.Timer ??= new();

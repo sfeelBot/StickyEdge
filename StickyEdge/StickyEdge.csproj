@@ -11,5 +11,6 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\icon.ico" LogicalName="icon.ico" />
+    <AssemblyMetadata Include="StickyEdgeReleaseBuild" Value="true" Condition="'$(StickyEdgeReleaseBuild)' == 'true'" />
   </ItemGroup>
 </Project>

@@ -83,6 +83,8 @@ namespace StickyEdge
     {
         public NoteTheme Theme { get; set; }
         public bool ConfirmDeletion { get; set; } = true;
+        public bool CheckUpdates { get; set; } = true;
+        public HashSet<string> NotifiedUpdateVersions { get; set; } = new();
         public string? SyncFolder { get; set; }
         public Dictionary<string, DateTimeOffset> DeletedNotes { get; set; } = new();
         public Dictionary<string, string> DeletedNoteFolders { get; set; } = new();

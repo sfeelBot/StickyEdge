@@ -20,6 +20,7 @@ Always-on-top sticky notes for Windows that hide at either screen edge and slide
 - 메모 색 5가지. 제목·내용·색·위치·고정 상태·투명도는 자동 저장됩니다.
 - **메모 모아보기 다중 선택 (v0.5.0)** - Shift 또는 Ctrl로 여러 메모를 골라 한 번에 열고, 복사하고, 삭제할 수 있습니다.
 - **메모별 공유 폴더 (v0.5.0)** - 모아보기에서 선택한 메모만 기본 동기화 폴더와 다른 공유 폴더에 저장하거나 다시 기본 폴더로 돌릴 수 있습니다.
+- **업데이트 알림 (v0.6.0 예정)** - 배포용 앱이 시작할 때와 실행 중 24시간마다 `api.github.com`에서 최신 버전을 확인합니다. 새 버전마다 트레이 알림을 한 번 표시하고, **새 버전 vX 받기**를 누르면 해당 GitHub 릴리스 페이지가 열립니다. 요청에는 앱 이름과 버전만 포함하며 메모 내용은 보내지 않습니다.
 
 ## 사용법
 
@@ -40,7 +41,7 @@ dotnet build StickyEdge -c Release
 dotnet run --project StickyEdge
 dotnet test StickyEdge.Tests
 
-# 단일 exe로 배포
+# 개발용 단일 exe 빌드
 dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
@@ -49,10 +50,10 @@ dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:Publish
 기능이나 조작법이 바뀌면 `scripts/guide/generate.cjs`의 슬라이드를 최신 동작에 맞춰 수정합니다. Windows에서 .NET 9 SDK와 Node.js를 준비한 뒤 아래 명령에 배포할 버전을 넣습니다.
 
 ```powershell
-.\scripts\Build-Release.ps1 -Version 0.5.0
+.\scripts\Build-Release.ps1 -Version 0.6.0
 ```
 
-스크립트는 테스트를 실행한 후 같은 버전의 Windows x64 ZIP과 한국어 사용법 PPT를 `publish/`에 생성합니다. GitHub 릴리스에 두 파일을 모두 첨부합니다. ZIP에도 같은 PPT가 들어 있습니다.
+스크립트는 테스트를 실행한 후 같은 버전의 `StickyEdge-v<버전>-win-x64.zip`과 한국어 사용법 PPT를 `publish/`에 생성합니다. 이 스크립트로 만든 실행 파일에서 업데이트를 확인합니다. GitHub 릴리스에 두 파일을 모두 첨부합니다. ZIP에도 같은 PPT가 들어 있습니다.
 
 ## 메모 모아보기와 편집
 
@@ -63,7 +64,7 @@ dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:Publish
 - 글 메모에서 `Ctrl+B` 굵게, `Ctrl+I` 기울임, `Ctrl+U` 밑줄, `Ctrl+T` 취소선, `Ctrl+Shift+L` 글머리 기호를 사용합니다. 체크리스트에서는 항목별로 `Ctrl+B`를 사용합니다.
 - 머리줄 우클릭 메뉴에서 이미지 추가, 클립보드 이미지 붙여넣기, 손글씨, 메모 복사와 HTML 내보내기를 사용합니다. 이미지 썸네일을 클릭하면 크게 보고, 우클릭하면 제거할 수 있습니다. 손글씨 창은 펜과 획 지우개를 제공합니다.
 - `Win+Alt+C`는 활성 창의 보이는 영역을 캡처해 메모에 첨부하고, `Win+Alt+N`은 캡처 없이 현재 창을 출처로 기록합니다. `Win+Alt+S`로 목록을 열면 현재 출처에 연결한 메모가 먼저 나옵니다. 브라우저가 접근성 API에 웹 주소를 제공하면 출처에 주소를 저장합니다. 다른 앱이 단축키를 선점하면 트레이에서 알립니다.
-- 목록의 설정에서 밝게·어둡게·Windows 설정 따르기와 삭제 확인을 고릅니다.
+- 목록의 설정에서 밝게·어둡게·Windows 설정 따르기와 삭제 확인을 고릅니다. **업데이트 알림**은 기본으로 켜져 있으며, 체크를 해제하면 업데이트 확인을 중단합니다.
 - 여러 PC의 메모 내용은 목록 설정에서 같은 **기본 동기화 폴더**를 지정해 공유할 수 있습니다. OneDrive나 공유 드라이브처럼 PC 간에 연결된 폴더를 사용합니다. 최근에 수정하거나 삭제한 내용을 반영하며, 각 PC의 창 위치와 표시 상태는 따로 저장됩니다.
 - 모아보기에서 메모를 하나 이상 선택한 뒤 **공유 폴더 → 선택 메모 공유 폴더 지정**을 누르면 그 메모들만 다른 폴더와 동기화합니다. 카드에는 override 폴더 이름이 표시됩니다. **기본 폴더 사용**으로 되돌릴 수 있으며, 기본 동기화가 꺼져 있으면 해당 메모의 동기화도 꺼집니다. override는 기본 동기화를 꺼도 계속 동기화되고, 한 폴더가 일시적으로 열리지 않아도 다른 폴더는 계속 처리됩니다.
 - 공유 폴더 경로는 PC별 `state.json`에만 저장되고 공유 메모 파일에는 들어가지 않습니다. 폴더 변경은 새 위치에 먼저 쓴 뒤 이전 파일을 지우며, 새 위치에 쓸 수 없거나 더 최신 파일이 있으면 기존 설정을 유지합니다. Microsoft Sticky Notes 계정 및 OneNote 모바일 앱과의 연동은 지원하지 않습니다.

@@ -26,7 +26,7 @@ $publishArguments = @(
     'publish', (Join-Path $root 'StickyEdge'), '-c', 'Release', '-r', 'win-x64',
     '--self-contained', 'true', '-p:PublishSingleFile=true',
     '-p:EnableCompressionInSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
-    '-p:DebugType=None', '-p:DebugSymbols=false', "-p:Version=$appVersion", '-o', $buildDirectory
+    '-p:DebugType=None', '-p:DebugSymbols=false', "-p:Version=$appVersion", '-p:StickyEdgeReleaseBuild=true', '-o', $buildDirectory
 )
 & dotnet @publishArguments
 if ($LASTEXITCODE -ne 0) { throw "StickyEdge publish failed ($LASTEXITCODE)." }

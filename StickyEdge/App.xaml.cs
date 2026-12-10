@@ -83,6 +83,7 @@ namespace StickyEdge
             _timerItem = new System.Windows.Forms.ToolStripMenuItem("타이머 켜기/끄기", null,
                 (_, _) => SetWidgetEnabled("timer", !_state.Timer.Enabled)) { Checked = _state.Timer.Enabled };
             menu.Items.Add(_timerItem);
+            InitializeUpdates(menu);
             menu.Items.Add("종료", null, (_, _) => { EdgeWindow.AppExiting = true; Shutdown(); });
             _tray = new System.Windows.Forms.NotifyIcon
             {
@@ -98,6 +99,7 @@ namespace StickyEdge
                 _tray.ShowBalloonTip(10000, "StickyEdge",
                     "트레이 아이콘을 오른쪽 클릭해 새 메모나 시계를 추가하세요. 아이콘이 안 보이면 작업 표시줄의 ^ 를 확인하세요.",
                     System.Windows.Forms.ToolTipIcon.Info);
+            StartUpdateChecks();
         }
 
         protected override void OnExit(ExitEventArgs e)
@@ -106,6 +108,7 @@ namespace StickyEdge
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             StopNotebookHotkeys();
             _syncTimer?.Stop();
+            StopUpdateChecks();
             FinalSave();
             DisposeTray();
             _instanceMutex?.Dispose();
