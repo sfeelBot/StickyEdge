@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using StickyEdge;
 using Xunit;
@@ -17,6 +18,32 @@ namespace StickyEdge.Tests
             var note = new NoteData { Title = "Work", Text = "세계 시계", Closed = true };
             note.Items.Add(new CheckItem { Text = "checklist entry" });
             Assert.Equal(expected, NoteSearch.Matches(note, query));
+        }
+
+        [Fact]
+        public void BatchCopyUsesListOrderAndSeparatesCompleteNoteBlocks()
+        {
+            var first = new NoteData { Title = "First", Text = "alpha", SourceUrl = "https://example.com/first" };
+            var second = new NoteData { Kind = "check", Title = "Second" };
+            second.Items.Add(new CheckItem { Text = "todo" });
+            second.Items.Add(new CheckItem { Text = "done", Done = true });
+
+            string text = NoteBatch.PlainText(new[] { first, second });
+
+            Assert.Equal("First\r\nalpha\r\nhttps://example.com/first\r\n\r\n---\r\n\r\nSecond\r\n☐ todo\r\n☑ done", text);
+            string html = NoteBatch.ClipboardHtml(new[] { first, second });
+            Assert.True(html.IndexOf("First", StringComparison.Ordinal) < html.IndexOf("<hr>", StringComparison.Ordinal));
+            Assert.True(html.IndexOf("<hr>", StringComparison.Ordinal) < html.IndexOf("Second", StringComparison.Ordinal));
+        }
+
+        [Theory]
+        [InlineData(new[] { "a", "b", "c", "d" }, new[] { "b", "c" }, "d")]
+        [InlineData(new[] { "a", "b", "c", "d" }, new[] { "a", "c" }, "b")]
+        [InlineData(new[] { "a", "b", "c", "d" }, new[] { "c", "d" }, null)]
+        public void NextSelectionUsesEarliestDeletedSlotOrNothing(
+            string[] orderedIds, string[] deletedIds, string? expected)
+        {
+            Assert.Equal(expected, NoteBatch.NextSelectionId(orderedIds, new HashSet<string>(deletedIds)));
         }
 
         [Fact]

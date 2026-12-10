@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,13 +11,14 @@ namespace StickyEdge
     public partial class NotesWindow : Window
     {
         private sealed record Card(NoteData Note, string Title, string Preview, string Status, Brush Accent);
-        private Card? Selected => Notes.SelectedItem as Card;
+        private Card[] SelectedCards => Notes.Items.OfType<Card>()
+            .Where(card => Notes.SelectedItems.Contains(card)).ToArray();
         private NoteSource? _source;
 
         public NotesWindow()
         {
             InitializeComponent();
-            Refresh();
+            Refresh(selectFirst: true);
         }
 
         internal void SetSource(NoteSource? source)
@@ -32,10 +34,12 @@ namespace StickyEdge
             Search.SelectAll();
         }
 
-        internal void Refresh()
+        internal void Refresh(IReadOnlyCollection<string>? selectionIds = null, bool selectFirst = false)
         {
             if (Notes == null || Search == null) return;
-            var current = Selected?.Note.Id;
+            var selected = selectionIds == null
+                ? new HashSet<string>(SelectedCards.Select(card => card.Note.Id))
+                : new HashSet<string>(selectionIds);
             var cards = App.Notes.Where(note => NoteSearch.Matches(note, Search.Text))
                 .OrderByDescending(note => _source?.Matches(note) == true)
                 .ThenByDescending(note => note.UpdatedAt)
@@ -49,8 +53,8 @@ namespace StickyEdge
                     return new Card(note, title, preview, note.Closed ? "보관됨" : "화면에 표시", accent);
                 }).ToArray();
             Notes.ItemsSource = cards;
-            Notes.SelectedItem = cards.FirstOrDefault(card => card.Note.Id == current) ?? cards.FirstOrDefault();
-            Count.Text = $"메모 {cards.Length}개";
+            foreach (var card in cards.Where(card => selected.Contains(card.Note.Id))) Notes.SelectedItems.Add(card);
+            if (selectFirst && Notes.SelectedItems.Count == 0 && cards.Length > 0) Notes.SelectedItem = cards[0];
             Empty.Text = string.IsNullOrWhiteSpace(Search.Text) ? "아직 메모가 없습니다." : "일치하는 메모가 없습니다.";
             Empty.Visibility = cards.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateSelection();
@@ -61,20 +65,35 @@ namespace StickyEdge
         private void UpdateSelection()
         {
             if (OpenButton == null) return;
-            OpenButton.IsEnabled = CopyButton.IsEnabled = DeleteButton.IsEnabled = Selected != null;
+            int selected = SelectedCards.Length;
+            OpenButton.IsEnabled = CopyButton.IsEnabled = DeleteButton.IsEnabled = selected > 0;
+            Count.Text = $"전체 {Notes.Items.Count}개 · 선택 {selected}개";
         }
         private void NewNote(object sender, RoutedEventArgs e) => App.AddNote("text");
         private void OpenSelected(object sender, RoutedEventArgs e)
         {
-            if (Selected is Card card) App.OpenNote(card.Note);
+            App.OpenNotes(SelectedCards.Select(card => card.Note));
+        }
+        private void OpenDoubleClicked(object sender, MouseButtonEventArgs e)
+        {
+            if (ItemsControl.ContainerFromElement(Notes, e.OriginalSource as DependencyObject) is ListBoxItem)
+                OpenSelected(sender, e);
         }
         private void DeleteSelected(object sender, RoutedEventArgs e)
         {
-            if (Selected is Card card) App.DeleteNote(card.Note, this);
+            var cards = SelectedCards;
+            if (cards.Length == 0) return;
+            var deleted = new HashSet<string>(cards.Select(card => card.Note.Id));
+            string? next = NoteBatch.NextSelectionId(Notes.Items.OfType<Card>().Select(card => card.Note.Id).ToArray(), deleted);
+            if (!App.DeleteNotes(cards.Select(card => card.Note), this)) return;
+            Refresh(next == null ? Array.Empty<string>() : new[] { next });
+            Notes.Focus();
+            if (next != null && Notes.SelectedItem is Card selected &&
+                Notes.ItemContainerGenerator.ContainerFromItem(selected) is ListBoxItem item) item.Focus();
         }
         private void CopySelected(object sender, RoutedEventArgs e)
         {
-            if (Selected is Card card) App.CopyNote(card.Note, this);
+            App.CopyNotes(SelectedCards.Select(card => card.Note), this);
         }
 
         private void ShowSettings(object sender, RoutedEventArgs e)
@@ -114,7 +133,13 @@ namespace StickyEdge
             {
                 Search.Clear();
                 Notes.Focus();
-                if (Notes.ItemContainerGenerator.ContainerFromItem(Selected) is ListBoxItem selected) selected.Focus();
+                if (Notes.SelectedItem is Card card && Notes.ItemContainerGenerator.ContainerFromItem(card) is ListBoxItem selected)
+                    selected.Focus();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && Notes.IsKeyboardFocusWithin)
+            {
+                Notes.UnselectAll();
                 e.Handled = true;
             }
             else if (e.Key == Key.Enter && (Notes.IsKeyboardFocusWithin || Search.IsKeyboardFocusWithin))
@@ -122,7 +147,22 @@ namespace StickyEdge
                 OpenSelected(sender, e);
                 e.Handled = true;
             }
-            else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control && Selected != null)
+            else if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None && Notes.IsKeyboardFocusWithin)
+            {
+                DeleteSelected(sender, e);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && Notes.IsKeyboardFocusWithin)
+            {
+                Notes.SelectAll();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control && Notes.IsKeyboardFocusWithin)
+            {
+                CopySelected(sender, e);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control && SelectedCards.Length > 0)
             {
                 DeleteSelected(sender, e);
                 e.Handled = true;

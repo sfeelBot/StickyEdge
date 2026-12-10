@@ -23,9 +23,9 @@
                      FontSize="14" AutomationProperties.Name="메모 검색" TextChanged="SearchChanged" />
         </DockPanel>
         <Grid Grid.Row="2">
-            <ListBox x:Name="Notes" Background="Transparent" BorderThickness="0"
+            <ListBox x:Name="Notes" Background="Transparent" BorderThickness="0" SelectionMode="Extended"
                      AutomationProperties.Name="메모 목록" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     SelectionChanged="SelectionChanged" MouseDoubleClick="OpenSelected">
+                     SelectionChanged="SelectionChanged" MouseDoubleClick="OpenDoubleClicked">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />

@@ -79,13 +79,21 @@ namespace StickyEdge
 
         internal static void OpenNote(NoteData note)
         {
-            if (note.Closed)
+            OpenNotes(new[] { note });
+        }
+
+        internal static void OpenNotes(IEnumerable<NoteData> notes)
+        {
+            foreach (var note in notes.ToArray())
             {
-                note.Closed = false;
-                SaveSoon();
+                if (note.Closed)
+                {
+                    note.Closed = false;
+                    SaveSoon();
+                }
+                var window = Current.Windows.OfType<NoteWindow>().FirstOrDefault(candidate => candidate.Entry == note) ?? Open(note);
+                window.FocusNote();
             }
-            var window = Current.Windows.OfType<NoteWindow>().FirstOrDefault(candidate => candidate.Entry == note) ?? Open(note);
-            window.FocusNote();
             _notesWindow?.Refresh();
         }
 
@@ -99,23 +107,37 @@ namespace StickyEdge
 
         internal static void DeleteNote(NoteData note, Window owner)
         {
-            if (_state == null) return;
-            if (ConfirmDeletion && MessageBox.Show(owner, "이 메모를 삭제할까요?", "StickyEdge",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            Current.Windows.OfType<NoteWindow>().FirstOrDefault(window => window.Entry == note)?.ForceClose();
-            RemoveNote(note.Id);
-            _notesWindow?.Refresh();
+            if (DeleteNotes(new[] { note }, owner)) _notesWindow?.Refresh();
         }
 
-        internal static void CopyNote(NoteData note, Window owner)
+        internal static bool DeleteNotes(IEnumerable<NoteData> notes, Window owner)
         {
-            string content = note.Kind == "check"
-                ? string.Join(Environment.NewLine, note.Items.Select(item => $"{(item.Done ? "✓" : "□")} {item.Text}"))
-                : note.Text;
-            var parts = new[] { note.Title, content, note.SourceUrl }.Where(part => !string.IsNullOrWhiteSpace(part));
-            var data = new DataObject(DataFormats.UnicodeText, string.Join(Environment.NewLine, parts));
-            data.SetData(DataFormats.Html, NoteExport.ClipboardHtml(note));
-            if (note.Attachments?.FirstOrDefault() is NoteAttachment attachment && NoteMedia.Decode(attachment.Png) is BitmapSource bitmap)
+            if (_state == null) return false;
+            var batch = notes.DistinctBy(note => note.Id).ToArray();
+            if (batch.Length == 0) return false;
+            string question = batch.Length == 1 ? "이 메모를 삭제할까요?" : $"선택한 메모 {batch.Length}개를 삭제할까요?";
+            if (ConfirmDeletion && MessageBox.Show(owner, question, "StickyEdge",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return false;
+            var ids = new HashSet<string>(batch.Select(note => note.Id));
+            foreach (var window in Current.Windows.OfType<NoteWindow>().Where(window => ids.Contains(window.Entry.Id)).ToArray())
+                window.ForceClose();
+            _state.Notes.RemoveAll(note => ids.Contains(note.Id));
+            var deletedAt = DateTimeOffset.UtcNow;
+            foreach (string id in ids.Where(id => Guid.TryParse(id, out _))) _state.DeletedNotes[id] = deletedAt;
+            SaveNow();
+            return true;
+        }
+
+        internal static void CopyNote(NoteData note, Window owner) => CopyNotes(new[] { note }, owner);
+
+        internal static void CopyNotes(IEnumerable<NoteData> notes, Window owner)
+        {
+            var batch = notes.ToArray();
+            if (batch.Length == 0) return;
+            var data = new DataObject(DataFormats.UnicodeText, NoteBatch.PlainText(batch));
+            data.SetData(DataFormats.Html, NoteBatch.ClipboardHtml(batch));
+            if (batch.Length == 1 && batch[0].Attachments?.FirstOrDefault() is NoteAttachment attachment &&
+                NoteMedia.Decode(attachment.Png) is BitmapSource bitmap)
                 data.SetImage(bitmap);
             try { Clipboard.SetDataObject(data, true); }
             catch (ExternalException)

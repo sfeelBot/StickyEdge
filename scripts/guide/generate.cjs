@@ -131,22 +131,22 @@ deck.addSection({ title: "시작하기" });
 }
 deck.addSection({ title: "메모 사용법" });
 {
-  const s = header("메모 사용법", "메모 찾기, 닫기, 다시 열기", "트레이의 메모 모아보기에서 열려 있는 메모와 닫은 메모를 함께 찾을 수 있습니다.");
+  const s = header("메모 사용법", "여러 메모를 선택해 한 번에 작업하기", "v0.5.0에서는 Shift·Ctrl로 고른 메모를 함께 열고, 복사하고, 삭제할 수 있습니다.");
   card(s, 0.75, 1.96, 5.78, 4.68);
   text(s, "메모 모아보기", 1.02, 2.28, 4.79, 0.38, { fontSize: 20, bold: true });
   rect(s, 1.02, 2.91, 5.24, 0.56, c.paper, c.border, true);
   text(s, "회의", 1.17, 2.98, 4.91, 0.40, { fontSize: 14, color: c.muted });
-  [["프로젝트 회의", "보관됨", c.note], ["회의 전 확인할 항목", "화면에 표시", c.sage]].forEach(([title, state, color], i) => {
+  [["프로젝트 회의", "선택 1", c.note], ["회의 전 확인할 항목", "선택 2", c.sage]].forEach(([title, state, color], i) => {
     const y = 3.69 + i * 0.70;
     rect(s, 1.02, y, 5.24, 0.55, color, color, true);
     text(s, title, 1.16, y + 0.06, 3.0, 0.43, { fontSize: 14, bold: true });
     text(s, state, 4.63, y + 0.06, 1.47, 0.43, { fontSize: 10.5, color: c.muted, align: "right" });
   });
   label(s, "열기", 5.28, 5.65, 0.98, c.green, c.white);
-  [["Ctrl+H", "메모 모아보기 열기"], ["Ctrl+F", "제목·내용·출처 검색"], ["Ctrl+N", "새 글 메모 만들기"],
-    ["Ctrl+W", "메모 닫고 보관하기"], ["Ctrl+D", "메모 삭제하기"], ["Ctrl+Tab", "다음 메모 또는 목록으로 이동"]]
+  [["Shift / Ctrl+클릭", "범위 또는 개별 다중 선택"], ["Del / Ctrl+D", "선택 메모 한 번에 삭제"], ["Ctrl+A", "보이는 메모 전체 선택"],
+    ["Ctrl+C", "선택 메모 함께 복사"], ["Enter", "선택 메모 함께 열기"], ["Escape", "목록 선택 해제"]]
     .forEach(([key, action], i) => keyrow(s, 2.02 + i * 0.63, key, action, 6.89, 5.68));
-  text(s, "Shift를 함께 누르면 반대 방향으로 이동합니다.", 6.92, 5.89, 5.50, 0.40, { fontSize: 12, color: c.muted });
+  text(s, "검색 상자에서는 Del·Ctrl+A·Ctrl+C가 검색어 편집에 사용됩니다.", 6.92, 5.89, 5.50, 0.40, { fontSize: 12, color: c.muted });
 }
 {
   const s = header("메모 사용법", "서식, 자료 첨부, 내보내기", "글자 서식은 단축키로 적용하고, 이미지와 손글씨는 메모 머리줄 우클릭 메뉴에서 작업합니다.");

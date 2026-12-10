@@ -18,6 +18,7 @@ Always-on-top sticky notes for Windows that hide at either screen edge and slide
 - **크기 조절** - 글 메모와 체크리스트 아래쪽 모서리의 손잡이를 끌면 가로·세로 크기가 바뀌고 자동 저장됩니다. 화면 경계에 닿아도 위치와 크기를 한 번에 맞춰 배경이 비치지 않게 합니다.
 - **우클릭** - 마우스 오른쪽 버튼을 누르거나 우클릭 메뉴를 사용하는 동안 창이 접히지 않습니다.
 - 메모 색 5가지. 제목·내용·색·위치·고정 상태·투명도는 자동 저장됩니다.
+- **메모 모아보기 다중 선택 (v0.5.0, 미출시)** - Shift 또는 Ctrl로 여러 메모를 골라 한 번에 열고, 복사하고, 삭제할 수 있습니다.
 
 ## 사용법
 
@@ -47,7 +48,7 @@ dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:Publish
 기능이나 조작법이 바뀌면 `scripts/guide/generate.cjs`의 슬라이드를 최신 동작에 맞춰 수정합니다. Windows에서 .NET 9 SDK와 Node.js를 준비한 뒤 아래 명령에 배포할 버전을 넣습니다.
 
 ```powershell
-.\scripts\Build-Release.ps1 -Version 0.4.1
+.\scripts\Build-Release.ps1 -Version 0.5.0
 ```
 
 스크립트는 테스트를 실행한 후 같은 버전의 Windows x64 ZIP과 한국어 사용법 PPT를 `publish/`에 생성합니다. GitHub 릴리스에 두 파일을 모두 첨부합니다. ZIP에도 같은 PPT가 들어 있습니다.
@@ -55,6 +56,8 @@ dotnet publish StickyEdge -c Release -r win-x64 --self-contained true -p:Publish
 ## 메모 모아보기와 편집
 
 - 트레이 메뉴 또는 `Ctrl+H`로 메모 모아보기를 엽니다. `Ctrl+F`로 제목, 본문, 체크리스트와 출처를 검색할 수 있습니다.
+- 목록에서 `Shift+클릭`은 범위를, `Ctrl+클릭`은 개별 메모를 함께 선택합니다. 선택한 메모는 열기·복사·삭제 버튼으로 한꺼번에 처리할 수 있고, 아래에 전체 개수와 선택 개수가 표시됩니다. 여러 메모를 복사하면 제목·본문·출처를 한 블록으로 묶고 블록 사이를 `---`로 구분합니다.
+- 목록 단축키는 `Del` 또는 `Ctrl+D`(선택 삭제), `Ctrl+A`(전체 선택), `Ctrl+C`(선택 복사), `Enter`(선택 열기), `Escape`(선택 해제)입니다. 검색 상자에서는 `Del`, `Ctrl+A`, `Ctrl+C`가 검색어 편집에 그대로 사용됩니다. 여러 메모 삭제는 개수를 알리는 확인 창을 한 번만 표시합니다.
 - `Ctrl+N`으로 새 글 메모를 만들고, `Ctrl+W`나 머리줄 ×로 화면에서 닫습니다. 닫은 메모는 모아보기에서 다시 열 수 있습니다. 삭제는 머리줄 우클릭 메뉴 또는 `Ctrl+D`입니다. `Ctrl+Tab`과 `Ctrl+Shift+Tab`으로 메모와 목록 사이를 이동합니다.
 - 글 메모에서 `Ctrl+B` 굵게, `Ctrl+I` 기울임, `Ctrl+U` 밑줄, `Ctrl+T` 취소선, `Ctrl+Shift+L` 글머리 기호를 사용합니다. 체크리스트에서는 항목별로 `Ctrl+B`를 사용합니다.
 - 머리줄 우클릭 메뉴에서 이미지 추가, 클립보드 이미지 붙여넣기, 손글씨, 메모 복사와 HTML 내보내기를 사용합니다. 이미지 썸네일을 클릭하면 크게 보고, 우클릭하면 제거할 수 있습니다. 손글씨 창은 펜과 획 지우개를 제공합니다.
