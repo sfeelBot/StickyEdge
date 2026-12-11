@@ -273,8 +273,10 @@ namespace StickyEdge
             {
                 if (line > 0) text.Append("\r\n");
                 if (bullet) bullets.Add(line);
+                int start = text.Length;
                 AppendInlines(paragraph.Inlines, text, bold, styles);
-                line++;
+                // The persisted text also contains inline breaks, which LoadText reads as separate lines.
+                line += 1 + NewLine.Count(text.ToString(start, text.Length - start));
             }
             return (text.ToString(), bold, styles, bullets);
         }

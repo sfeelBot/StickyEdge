@@ -66,6 +66,158 @@ namespace StickyEdge.Tests
             });
 
         [Fact]
+        public void ClockRestoresLabeledRowsAndRemovesOnlyTheClickedCity()
+        {
+            RunInSta(() =>
+            {
+                string path = Path.Combine(Path.GetTempPath(), $"StickyEdge-{Guid.NewGuid():N}.json");
+                try
+                {
+                    var store = new Store(path);
+                    store.Save(new AppState
+                    {
+                        Clock = new ClockData
+                        {
+                            ZoneIds = ["Singapore Standard Time|싱가포르", "Singapore Standard Time|쿠알라룸푸르"]
+                        }
+                    });
+                    var data = store.Load().Clock;
+                    var window = new ClockWindow(data);
+                    try
+                    {
+                        var host = Assert.IsType<StackPanel>(window.FindName("ZonesHost"));
+                        Assert.Equal(2, host.Children.Count);
+                        var second = Assert.IsType<DockPanel>(host.Children[1]);
+                        Assert.Equal("쿠알라룸푸르", Assert.IsType<TextBlock>(second.Children[2]).Text);
+                        Click(Assert.IsType<Button>(second.Children[0]));
+                        Assert.Equal("Singapore Standard Time|싱가포르", Assert.Single(data.ZoneIds));
+                        Assert.Single(host.Children);
+                    }
+                    finally { window.ForceClose(); }
+                }
+                finally { File.Delete(path); }
+            });
+        }
+
+        [Theory]
+        [InlineData("kuala", "Singapore Standard Time|쿠알라룸푸르")]
+        [InlineData("서울", null)]
+        public void ClockAddsFirstMatchingCityWithoutSelection(string query, string? expected)
+        {
+            RunInSta(() =>
+            {
+                var data = new ClockData { ZoneIds = ["Korea Standard Time", "Singapore Standard Time|싱가포르"] };
+                var window = new ClockWindow(data);
+                try
+                {
+                    var search = Assert.IsType<TextBox>(window.FindName("CitySearch"));
+                    search.Text = query;
+                    search.CaretIndex = 1;
+                    var results = Assert.IsType<ListBox>(window.FindName("CityResults"));
+                    if (expected == null) Assert.Empty(results.Items);
+                    else Assert.Single(results.Items);
+                    Click(Assert.IsType<Button>(window.FindName("AddButton")));
+                    Assert.Equal(query, search.Text);
+                    Assert.Equal(1, search.CaretIndex);
+                    if (expected == null) Assert.Equal(2, data.ZoneIds.Count);
+                    else Assert.Contains(expected, data.ZoneIds);
+                }
+                finally { window.ForceClose(); }
+            });
+        }
+
+        [Theory]
+        [InlineData(false, "Eastern Standard Time|뉴욕")]
+        [InlineData(true, "Alaskan Standard Time|앵커리지")]
+        public void ClockKeyboardAddsTheFirstOrHighlightedCity(bool moveSelection, string expected)
+        {
+            RunInSta(() =>
+            {
+                var data = new ClockData { ZoneIds = [] };
+                var window = new ClockWindow(data);
+                try
+                {
+                    var search = Assert.IsType<TextBox>(window.FindName("CitySearch"));
+                    var source = new TestPresentationSource();
+                    search.Text = moveSelection ? "United States" : "newyork";
+                    if (moveSelection)
+                    {
+                        Press(Key.Down);
+                        Press(Key.Down);
+                        Press(Key.Down);
+                        Press(Key.Up);
+                    }
+                    Press(Key.Enter);
+                    Assert.Equal(expected, Assert.Single(data.ZoneIds));
+
+                    void Press(Key key)
+                    {
+                        var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
+                        {
+                            RoutedEvent = Keyboard.PreviewKeyDownEvent
+                        };
+                        search.RaiseEvent(args);
+                        Assert.True(args.Handled);
+                    }
+                }
+                finally { window.ForceClose(); }
+            });
+        }
+
+        private sealed class TestPresentationSource : PresentationSource
+        {
+            public override Visual? RootVisual { get; set; }
+            public override bool IsDisposed => false;
+            protected override CompositionTarget? GetCompositionTargetCore() => null;
+        }
+
+        [Theory]
+        [InlineData("00:60", false)]
+        [InlineData("01:23", true)]
+        public void TimerStartUsesTheDurationInput(string input, bool valid)
+        {
+            RunInSta(() =>
+            {
+                var data = new TimerData { Seconds = 300 };
+                var window = new TimerWindow(data);
+                try
+                {
+                    Assert.IsType<TextBox>(window.FindName("DurationBox")).Text = input;
+                    var start = Assert.IsType<Button>(window.FindName("StartButton"));
+                    Click(start);
+                    Assert.Equal(valid ? "일시정지" : "시작", start.Content);
+                    Assert.Equal(valid ? 83 : 300, data.Seconds);
+                    Assert.Equal(valid ? Visibility.Collapsed : Visibility.Visible,
+                        Assert.IsType<TextBlock>(window.FindName("DurationError")).Visibility);
+                }
+                finally { window.ForceClose(); }
+            });
+        }
+
+        [Fact]
+        public void BoldTextKeepsBulletOnTheRightLineAfterASoftBreak()
+        {
+            RunInSta(() =>
+            {
+                var editor = new BoldTextBox();
+                editor.Document.Blocks.Clear();
+                var first = new Paragraph(new Run("first"));
+                first.Inlines.Add(new LineBreak());
+                first.Inlines.Add(new Run("continuation"));
+                editor.Document.Blocks.Add(first);
+                editor.Document.Blocks.Add(new List(new ListItem(new Paragraph(new Run("bullet")))));
+
+                var saved = editor.ReadContent();
+                Assert.Equal("first\r\ncontinuation\r\nbullet", saved.Text);
+                Assert.Equal(2, Assert.Single(saved.Bullets));
+                editor.LoadText(saved.Text, saved.Bold, saved.Styles, saved.Bullets);
+                Assert.Equal(saved.Bullets, editor.ReadContent().Bullets);
+            });
+        }
+
+        private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        [Fact]
         public void LiveRichTextPatchKeepsMultilineSelectionAndStartsFreshUndo()
         {
             RunInSta(() =>

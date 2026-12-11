@@ -10,7 +10,46 @@
             <TextBlock Style="{StaticResource HeaderGrip}" />
             <TextBlock Text="세계 시계" Style="{StaticResource HeaderTitle}" />
         </DockPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="12,6,10,6"><Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="6,0,0,0" Focusable="False" /><ComboBox x:Name="AddCombo" IsEditable="True" IsTextSearchEnabled="False" MaxDropDownHeight="300" AutomationProperties.Name="도시 검색 및 추가" /></DockPanel>
+        <StackPanel x:Name="SearchPanel" DockPanel.Dock="Bottom" Margin="12,6,10,6">
+            <DockPanel>
+                <Button x:Name="AddButton" DockPanel.Dock="Right" Content="추가" Margin="6,0,0,0" />
+                <TextBox x:Name="CitySearch" Tag="도시 검색" AutomationProperties.Name="도시 검색 및 추가" />
+            </DockPanel>
+            <ListBox x:Name="CityResults" DisplayMemberPath="DisplayName" IsTextSearchEnabled="False"
+                     AutomationProperties.Name="도시 검색 결과" KeyboardNavigation.TabNavigation="None"
+                     Visibility="Collapsed" MaxHeight="136" Margin="0,4,0,0"
+                     Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource ControlBorder}"
+                     Foreground="{DynamicResource InkBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="6,4" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="ItemBorder" Padding="{TemplateBinding Padding}"
+                                            CornerRadius="{StaticResource ControlRadius}" Background="Transparent"
+                                            BorderThickness="1" BorderBrush="Transparent">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource HoverFill}" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+        </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="12,6,6,0">
             <StackPanel x:Name="ZonesHost" />
         </ScrollViewer>

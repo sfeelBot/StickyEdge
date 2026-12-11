@@ -10,6 +10,25 @@
             <TextBlock Style="{StaticResource HeaderGrip}" />
             <TextBlock Text="타이머" Style="{StaticResource HeaderTitle}" />
         </DockPanel>
-        <StackPanel Margin="12,10,10,12"><TextBlock x:Name="TimerText" Text="05:00" FontSize="34" FontFamily="{StaticResource MonoFont}" HorizontalAlignment="Center" AutomationProperties.AutomationId="TimerText" /><DockPanel Margin="0,8,0,0"><TextBox x:Name="DurationBox" Text="05:00" MaxLength="5" AutomationProperties.Name="타이머 시간" /><Button x:Name="SetButton" Content="설정" Margin="6,0,0,0" /></DockPanel><UniformGrid Columns="3" Margin="0,8,0,0"><Button x:Name="OneButton" Content="1분" Margin="0,0,3,0" /><Button x:Name="FiveButton" Content="5분" Margin="3,0,3,0" /><Button x:Name="TenButton" Content="10분" Margin="3,0,0,0" /></UniformGrid><UniformGrid Columns="2" Margin="0,8,0,0"><Button x:Name="StartButton" Content="시작" Style="{StaticResource AccentButton}" Margin="0,0,4,0" /><Button x:Name="ResetButton" Content="초기화" Margin="4,0,0,0" /></UniformGrid></StackPanel>
+        <StackPanel Margin="12,10,10,12">
+            <TextBlock x:Name="TimerText" Text="05:00" FontSize="34" FontFamily="{StaticResource MonoFont}"
+                       HorizontalAlignment="Center" AutomationProperties.AutomationId="TimerText" />
+            <DockPanel Margin="0,8,0,0">
+                <TextBox x:Name="DurationBox" Text="05:00" MaxLength="5" AutomationProperties.Name="타이머 시간" />
+                <Button x:Name="SetButton" Content="설정" Margin="6,0,0,0" />
+            </DockPanel>
+            <TextBlock x:Name="DurationError" Margin="0,4,0,0" Text="00:01부터 99:59까지 입력하세요."
+                       TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+            <UniformGrid Columns="3" Margin="0,8,0,0">
+                <Button x:Name="OneButton" Content="1분" Margin="0,0,3,0" />
+                <Button x:Name="FiveButton" Content="5분" Margin="3,0,3,0" />
+                <Button x:Name="TenButton" Content="10분" Margin="3,0,0,0" />
+            </UniformGrid>
+            <UniformGrid Columns="2" Margin="0,8,0,0">
+                <Button x:Name="StartButton" Content="시작" Style="{StaticResource AccentButton}" Margin="0,0,4,0" />
+                <Button x:Name="ResetButton" Content="초기화" Margin="4,0,0,0" />
+            </UniformGrid>
+        </StackPanel>
     </DockPanel>
 </local:EdgeWindow>
