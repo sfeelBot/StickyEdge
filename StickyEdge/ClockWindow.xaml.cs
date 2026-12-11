@@ -11,7 +11,11 @@ namespace StickyEdge
     public partial class ClockWindow : EdgeWindow
     {
         public const double ClockWidth = 280;
-        private sealed record ClockChoice(string Entry, string DisplayName);
+        // ToString is what screen readers announce for a list item.
+        private sealed record ClockChoice(string Entry, string DisplayName)
+        {
+            public override string ToString() => DisplayName;
+        }
         private readonly ClockData _data;
         private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(50) };
         private readonly List<(TimeZoneInfo Zone, TextBlock Time)> _rows = new();
@@ -42,7 +46,7 @@ namespace StickyEdge
 
         private void AddRow(string storedEntry, TimeZoneInfo zone)
         {
-            var remove = new Button { Content = "×", Style = (Style)FindResource("HeaderButton"), Margin = new Thickness(4, 0, 0, 0), ToolTip = "삭제" };
+            var remove = new Button { Content = "", Style = (Style)FindResource("HeaderButton"), Margin = new Thickness(4, 0, 0, 0), ToolTip = "삭제" };
             var name = ZoneEntry.Key(storedEntry).Label ?? zone.DisplayName;
             System.Windows.Automation.AutomationProperties.SetName(remove, name + " 삭제");
             var time = new TextBlock { FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"), FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
