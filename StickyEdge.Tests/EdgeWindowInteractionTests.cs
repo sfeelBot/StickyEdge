@@ -117,8 +117,8 @@ namespace StickyEdge.Tests
                     if (expected == null) Assert.Empty(results.Items);
                     else Assert.Single(results.Items);
                     Click(Assert.IsType<Button>(window.FindName("AddButton")));
-                    Assert.Equal(query, search.Text);
-                    Assert.Equal(1, search.CaretIndex);
+                    // A successful add clears the box, so a second Enter cannot add another city.
+                    Assert.Equal(expected == null ? query : "", search.Text);
                     if (expected == null) Assert.Equal(2, data.ZoneIds.Count);
                     else Assert.Contains(expected, data.ZoneIds);
                 }
