@@ -47,6 +47,7 @@ namespace StickyEdge
         internal bool IsEditing => IsActive && _lastEdit is long last &&
             Stopwatch.GetElapsedTime(last) < TimeSpan.FromSeconds(6);
         private bool _toolOpen;
+        internal bool IsToolOpen => _toolOpen;
         protected override bool KeepShown => _toolOpen;
 
         protected NoteWindow(NoteData note, double? defaultHeight = null)

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -51,6 +52,19 @@ namespace StickyEdge.Tests
             Assert.Null(fresh.Load(Id));
             Assert.False(SaveFromCurrent(fresh, new NoteData { Text = "offline" }));
             Assert.Equal("{", File.ReadAllText(seed));
+        }
+
+        [Fact]
+        public void EnablingLiveNoteKeepsTheSeedHiddenUntilItsContentsAreWritten()
+        {
+            var store = new LiveNoteStore(Share, Local);
+            string seed = Path.Combine(Live, "seed.json");
+            var enable = typeof(LiveNoteStore).GetMethod("Enable", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            enable.Invoke(store, [Id, new NoteData { Text = "complete" }, new Action(() => Assert.False(File.Exists(seed)))]);
+
+            Assert.Equal("complete", store.Load(Id)!.Content.Text);
+            Assert.Empty(Directory.GetFiles(Live, "*.tmp"));
         }
 
         [Fact]

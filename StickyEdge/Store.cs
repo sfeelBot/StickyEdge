@@ -47,7 +47,7 @@ namespace StickyEdge
                     n.Items ??= new();
                     n.Items.RemoveAll(i => i == null);
                     n.Title ??= "";
-                    n.Attachments?.RemoveAll(attachment => attachment == null);
+                    n.Attachments?.RemoveAll(attachment => attachment?.Png is not { Length: > 0 });
                     n.Text ??= "";
                     if (string.IsNullOrWhiteSpace(n.SyncFolder)) n.SyncFolder = null;
                     n.Opacity = ClampOpacity(n.Opacity);

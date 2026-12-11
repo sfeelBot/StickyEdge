@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Reflection;
+using System.Threading;
 using Xunit;
 
 namespace StickyEdge.Tests
@@ -11,6 +13,32 @@ namespace StickyEdge.Tests
         private string Target => Path.Combine(_folder, "installed.exe");
 
         public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+        [Fact]
+        public void HandoffStopsWaitingAtTheDeadlineWhenTheChildIsStillRunning()
+        {
+            using var ready = new EventWaitHandle(false, EventResetMode.ManualReset);
+            int exitChecks = 0;
+            var wait = typeof(App).GetMethod("WaitForUpgradeReady", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+            wait.Invoke(null, [ready, new Func<bool>(() => ++exitChecks > 1), TimeSpan.Zero]);
+
+            Assert.Equal(1, exitChecks);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void HandoffAllowsAnExitedChildOnlyAfterItSignalsReady(bool signaled)
+        {
+            using var ready = new EventWaitHandle(signaled, EventResetMode.ManualReset);
+            var wait = typeof(App).GetMethod("WaitForUpgradeReady", BindingFlags.Static | BindingFlags.NonPublic)!;
+            void Wait() => wait.Invoke(null, BindingFlags.DoNotWrapExceptions, null,
+                [ready, new Func<bool>(() => true), TimeSpan.Zero], null);
+
+            if (signaled) Wait();
+            else Assert.Throws<IOException>(Wait);
+        }
 
         [Theory]
         [InlineData("0.10.0", "0.9.0", false, false, true)]

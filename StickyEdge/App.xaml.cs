@@ -10,12 +10,15 @@ namespace StickyEdge
     public partial class App : Application
     {
         private const double SlotStep = 120;
+        private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(500);
+        private static readonly TimeSpan SaveRetryDelay = TimeSpan.FromSeconds(2);
 
         private static Mutex? _instanceMutex;
         private static bool _ownsInstanceMutex;
         private static readonly Store _store = new(Store.DefaultPath);
         private static AppState? _state; // null until loaded: never save what we could not read
         private static DispatcherTimer? _saveTimer;
+        private static int _saveFailures;
         private static System.Windows.Forms.NotifyIcon? _tray;
 
         // Picks the right-sized frame (DPI-aware) from the embedded multi-size icon; falls back to the generic icon.
@@ -48,7 +51,10 @@ namespace StickyEdge
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
             _runningRelease = GetRunningRelease();
-            if (!PrepareStartup(e.Args, out bool firstRun) || _state == null)
+            Version? replacedVersion = null;
+            using var handoff = StartupExecutablePath != null && _runningRelease != null
+                ? OpenUpgradeHandoff(e.Args, _runningRelease, out replacedVersion) : null;
+            if (!PrepareStartup(handoff, out bool firstRun) || _state == null)
             {
                 Shutdown();
                 return;
@@ -59,7 +65,7 @@ namespace StickyEdge
             DispatcherUnhandledException += OnCrash;
             SessionEnding += (_, _) => { EdgeWindow.AppExiting = true; SaveNow(); };
 
-            _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _saveTimer = new DispatcherTimer { Interval = SaveDelay };
             _saveTimer.Tick += (_, _) => SaveNow();
 
             ApplyTheme();
@@ -101,6 +107,16 @@ namespace StickyEdge
                     "트레이 아이콘을 오른쪽 클릭해 새 메모나 시계를 추가하세요. 아이콘이 안 보이면 작업 표시줄의 ^ 를 확인하세요.",
                     System.Windows.Forms.ToolTipIcon.Info);
             StartUpdateChecks();
+            if (_saveFailures > 0 && !_saveTimer.IsEnabled)
+            {
+                _saveTimer.Interval = SaveRetryDelay;
+                _saveTimer.Start();
+            }
+            if (handoff != null)
+            {
+                handoff.Set();
+                CleanupAfterUpgrade(StartupExecutablePath!, _runningRelease!, replacedVersion!);
+            }
         }
 
         protected override void OnExit(ExitEventArgs e)
@@ -128,11 +144,12 @@ namespace StickyEdge
 
         private static bool _finalSaveFailed, _crashed;
 
-        // Debounced saves stay quiet; the last one retries once, then tells the user (once).
+        // Try twice at exit, then show an error if this failure has not been reported.
         private static void FinalSave()
         {
             if (_state == null || _finalSaveFailed || SaveNow() || SaveNow()) return;
             _finalSaveFailed = true;
+            if (_saveFailures >= 2) return;
             MessageBox.Show($"메모를 저장하지 못했습니다.\n{Store.DefaultPath}", "StickyEdge",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -254,19 +271,50 @@ namespace StickyEdge
         public static void SaveSoon()
         {
             if (_saveTimer == null) return;
+            if (_saveFailures > 0 && _saveTimer.IsEnabled) return;
             _saveTimer.Stop();
+            _saveTimer.Interval = _saveFailures > 0 ? SaveRetryDelay : SaveDelay;
             _saveTimer.Start();
         }
 
         // False only when a save was attempted and failed.
         private static bool SaveNow()
         {
-            _saveTimer?.Stop();
-            if (_state == null) return true;
-            // A failed debounced save is retried on the next edit; FinalSave reports a failure at exit.
-            try { _store.Save(_state); return true; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+            if (_state == null)
+            {
+                _saveTimer?.Stop();
+                return true;
+            }
+            return SaveState(_store, _state, _saveTimer, ShowSaveFailure);
         }
+
+        private static bool SaveState(Store store, AppState state, DispatcherTimer? timer, Action reportFailure)
+        {
+            timer?.Stop();
+            try
+            {
+                store.Save(state);
+                _saveFailures = 0;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (!EdgeWindow.AppExiting)
+                {
+                    if (timer != null)
+                    {
+                        timer.Interval = SaveRetryDelay;
+                        timer.Start();
+                    }
+                    if (_saveFailures < 2 && ++_saveFailures == 2) reportFailure();
+                }
+                return false;
+            }
+        }
+
+        private static void ShowSaveFailure() =>
+            _tray?.ShowBalloonTip(10000, "StickyEdge", "메모를 저장하지 못해 다시 시도하고 있습니다.",
+                System.Windows.Forms.ToolTipIcon.Warning);
 
         private static NoteWindow Open(NoteData note)
         {

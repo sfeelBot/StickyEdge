@@ -65,8 +65,9 @@ namespace StickyEdge
                 if (list) html.Append("</ul>");
             }
 
-            void AddImage(NoteAttachment item)
+            void AddImage(NoteAttachment? item)
             {
+                if (item?.Png is not { Length: > 0 }) return;
                 html.Append("<p><img alt=\"").Append(WebUtility.HtmlEncode(item.Name)).Append("\" src=\"data:image/png;base64,")
                     .Append(Convert.ToBase64String(item.Png)).Append("\"></p>");
             }

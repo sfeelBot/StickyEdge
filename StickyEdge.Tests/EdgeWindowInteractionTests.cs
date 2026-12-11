@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -16,6 +17,43 @@ namespace StickyEdge.Tests
     public sealed class EdgeWindowInteractionTests(EdgeWindowInteractionTests.WpfFixture wpf)
         : IClassFixture<EdgeWindowInteractionTests.WpfFixture>
     {
+        [Fact]
+        public void IncomingDeletionWaitsForTheNoteToolAndRechecksTheLocalEdit()
+        {
+            RunInSta(() =>
+            {
+                const BindingFlags privateStatic = BindingFlags.NonPublic | BindingFlags.Static;
+                var stateField = typeof(App).GetField("_state", privateStatic)!;
+                var receive = typeof(App).GetMethod("ReceiveRevision", privateStatic)!;
+                const BindingFlags privateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+                var withNoteOpen = typeof(NoteWindow).GetMethod("WithNoteOpen", privateInstance)!;
+                string folder = Path.Combine(Path.GetTempPath(), "StickyEdge-test-share");
+                var note = new NoteData { Id = Guid.NewGuid().ToString("N"), UpdatedAt = DateTimeOffset.UtcNow };
+                note.SyncedVersion = note.UpdatedAt;
+                var local = NoteFolderSync.Snapshot(note);
+                var deleted = new NoteRevision(note.Id, note.UpdatedAt.AddSeconds(1), null);
+                var state = new AppState { Notes = [note], SyncFolder = folder };
+                var window = new TextNoteWindow(note);
+                var previousState = stateField.GetValue(null);
+                stateField.SetValue(null, state);
+                try
+                {
+                    bool Receive() => (bool)receive.Invoke(null, [folder, deleted, local])!;
+                    withNoteOpen.Invoke(window, [new Action(() => Assert.False(Receive()))]);
+                    Assert.Same(note, Assert.Single(state.Notes));
+
+                    note.UpdatedAt = note.UpdatedAt.AddSeconds(2);
+                    Assert.False(Receive());
+                    Assert.Equal(SyncDecision.Conflict, NoteFolderSync.Decide(NoteFolderSync.Snapshot(note), deleted));
+                }
+                finally
+                {
+                    stateField.SetValue(null, previousState);
+                    window.ForceClose();
+                }
+            });
+        }
+
         [Fact]
         public void UnterminatedCompositionDoesNotStopSavingPersonalNoteEdits()
         {

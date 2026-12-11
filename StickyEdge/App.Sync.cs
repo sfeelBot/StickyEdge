@@ -187,6 +187,7 @@ namespace StickyEdge
                         ? ReceiveRevision(result.Folder, exchange.Remote, exchange.Local)
                         : NoteSyncRouting.RecordBase(state, result.Folder, exchange.Local!, exchange.Remote.Version);
                     if (changed) SaveSoon();
+                    else if (received) unresolvedConflict = true;
                     refresh |= received && changed;
                 }
             }
@@ -215,7 +216,7 @@ namespace StickyEdge
             catch (Exception error) when (LiveFileError(error)) { return false; }
             if (EdgeWindow.AppExiting) return false;
             if (SnapshotFenced(state, remote.Id)) return true;
-            if (!NoteSyncRouting.MatchesLocal(state, folder, local)) return false;
+            if (FindNoteWindow(remote.Id)?.IsToolOpen == true || !NoteSyncRouting.MatchesLocal(state, folder, local)) return false;
             var key = (folder, remote.Id);
             var dialog = new SyncConflictDialog(local, remote);
             _activeConflict = (remote.Id, dialog);
@@ -230,6 +231,11 @@ namespace StickyEdge
                 var choice = await Task.Run(() => NoteFolderSync.Resolve(folder, local, remote, keepMine, DateTimeOffset.UtcNow));
                 if (EdgeWindow.AppExiting || choice == null) return false;
                 if (SnapshotFenced(state, remote.Id)) return true;
+                if (!keepMine && FindNoteWindow(remote.Id)?.IsToolOpen == true)
+                {
+                    _deferredConflicts.Remove(key);
+                    return false;
+                }
                 bool changed = keepMine
                     ? NoteSyncRouting.RecordBase(state, folder, local, choice.Version)
                     : ReceiveRevision(folder, choice, local);
@@ -256,14 +262,17 @@ namespace StickyEdge
         {
             if (_state == null || SnapshotFenced(_state, change.Id) ||
                 !NoteSyncRouting.CanApplyIncoming(_state, folder, change, expected)) return false;
-            var existing = _state.Notes.FirstOrDefault(note => string.Equals(note.Id, change.Id, StringComparison.OrdinalIgnoreCase));
-            var display = Current.Windows.OfType<NoteWindow>().FirstOrDefault(window => window.Entry == existing);
+            var display = FindNoteWindow(change.Id);
+            if (display?.IsToolOpen == true) return false;
             display?.ForceClose();
             if (!NoteSyncRouting.ApplyIncoming(_state, folder, change, expected)) return false;
             var target = _state.Notes.FirstOrDefault(note => string.Equals(note.Id, change.Id, StringComparison.OrdinalIgnoreCase));
             if (display != null && target != null && !target.Closed) Open(target);
             return true;
         }
+
+        private static NoteWindow? FindNoteWindow(string id) => Current.Windows.OfType<NoteWindow>()
+            .FirstOrDefault(window => string.Equals(window.Entry.Id, id, StringComparison.OrdinalIgnoreCase));
 
         private static bool SnapshotFenced(AppState state, string id) => NoteSyncRouting.IsLiveFenced(state, id) ||
             EnablingLive.Any(note => string.Equals(note.Id, id, StringComparison.OrdinalIgnoreCase));

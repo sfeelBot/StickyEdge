@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Reflection;
+using System.Windows.Threading;
 using System.Linq;
 using StickyEdge;
 using Xunit;
@@ -314,6 +316,47 @@ namespace StickyEdge.Tests
             Assert.True(r.Timer.Enabled);
             Assert.Equal(160, r.Timer.Y);
             Assert.Equal(125, r.Timer.Seconds);
+        }
+
+        [Fact]
+        public void FailedSaveRetriesWithADelayAndWarnsOnceUntilItSucceeds()
+        {
+            Directory.CreateDirectory(_dir);
+            Directory.CreateDirectory(P + ".tmp");
+            var store = new Store(P);
+            var state = new AppState { Notes = [new NoteData { Text = "unsaved" }] };
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            var save = typeof(App).GetMethod("SaveState", BindingFlags.Static | BindingFlags.NonPublic)!;
+            int warnings = 0;
+            bool Save() => (bool)save.Invoke(null, [store, state, timer, new Action(() => warnings++)])!;
+            timer.Start();
+            try
+            {
+                Assert.False(Save());
+                Assert.True(timer.IsEnabled);
+                Assert.True(timer.Interval > TimeSpan.FromMilliseconds(500));
+                Assert.Equal(0, warnings);
+                Assert.False(Save());
+                Assert.False(Save());
+                Assert.Equal(1, warnings);
+
+                Directory.Delete(P + ".tmp");
+                Assert.True(Save());
+                Assert.False(timer.IsEnabled);
+                Assert.Equal("unsaved", Assert.Single(store.Load().Notes).Text);
+            }
+            finally { timer.Stop(); }
+        }
+
+        [Fact]
+        public void LoadDropsAttachmentsWithMissingImageData()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(P, """{"Notes":[{"Attachments":[null,{"Name":"broken","Png":null},{"Name":"valid","Png":"AQID"}]}]}""");
+
+            var note = Assert.Single(new Store(P).Load().Notes);
+
+            Assert.Equal("valid", Assert.Single(note.Attachments!).Name);
         }
 
         [Fact]

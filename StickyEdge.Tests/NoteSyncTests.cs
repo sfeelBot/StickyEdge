@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
 using System.Text.Json;
 using StickyEdge;
 using Xunit;
@@ -156,6 +158,78 @@ namespace StickyEdge.Tests
 
             Assert.DoesNotContain("SyncFolder", json, StringComparison.Ordinal);
             Assert.DoesNotContain(note.SyncFolder!, json, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void IncomingSharedNoteDropsAttachmentsWithMissingImageData()
+        {
+            string folder = Folder("share");
+            var note = Note("shared note");
+            Directory.CreateDirectory(folder);
+            note.Attachments = [new("broken", null!), null!, new("valid", [1, 2, 3])];
+            File.WriteAllText(NotePath(folder, note.Id), JsonSerializer.Serialize(new NoteRevision(note.Id, note.UpdatedAt, note)));
+            var state = new AppState { SyncFolder = folder };
+
+            var revision = Assert.Single(NoteFolderSync.Exchange(folder, []));
+            Assert.Equal("valid", Assert.Single(revision.Content!.Attachments!).Name);
+            Assert.True(NoteSyncRouting.ApplyIncoming(state, folder, revision));
+
+            Assert.Equal("valid", Assert.Single(Assert.Single(state.Notes).Attachments!).Name);
+        }
+
+        [Fact]
+        public void ExchangeRechecksTheSharedRevisionImmediatelyBeforeReplacingIt()
+        {
+            string folder = Folder("race");
+            var note = Note("base");
+            var basis = NoteFolderSync.Snapshot(note);
+            NoteFolderSync.Exchange(folder, [basis]);
+            note.SyncedVersion = basis.Version;
+            note.UpdatedAt = basis.Version.AddSeconds(1);
+            note.Text = "local edit";
+            var local = NoteFolderSync.Snapshot(note);
+            var peer = basis with { Version = basis.Version.AddSeconds(2), Content = new NoteData { Text = "peer edit" } };
+            string path = NotePath(folder, note.Id);
+            var exchange = typeof(NoteFolderSync).GetMethod("Exchange", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var exchanges = new List<NoteExchange>();
+
+            exchange.Invoke(null, [folder, new[] { local }, exchanges,
+                new Action(() => File.WriteAllText(path, JsonSerializer.Serialize(peer)))]);
+
+            Assert.Equal("peer edit", JsonSerializer.Deserialize<NoteRevision>(File.ReadAllText(path))!.Content!.Text);
+            Assert.Equal(SyncDecision.Conflict, Assert.Single(exchanges).Decision);
+        }
+
+        [Fact]
+        public void MoveKeepsSourceWhenTheSameIdDestinationIsTruncated()
+        {
+            string source = Folder("source");
+            string destination = Folder("destination");
+            var note = Note("only valid copy");
+            var revision = NoteFolderSync.Snapshot(note);
+            NoteFolderSync.Exchange(source, [revision]);
+            Directory.CreateDirectory(destination);
+            File.WriteAllText(NotePath(destination, note.Id), "{");
+
+            Assert.Equal(NoteMoveResult.DestinationUnavailable, NoteFolderSync.Move(source, destination, revision));
+            Assert.True(File.Exists(NotePath(source, note.Id)));
+            Assert.Equal("{", File.ReadAllText(NotePath(destination, note.Id)));
+        }
+
+        [Fact]
+        public void MoveDoesNotReportSourceCleanupFailureBeforeWritingTheDestination()
+        {
+            string source = Folder("source");
+            string destination = Folder("destination");
+            var note = Note("local");
+            Directory.CreateDirectory(source);
+            File.WriteAllText(NotePath(source, note.Id), "{");
+
+            var result = NoteFolderSync.Move(source, destination, NoteFolderSync.Snapshot(note));
+
+            Assert.Equal(NoteMoveResult.SourceUnavailable, result);
+            Assert.False(File.Exists(NotePath(destination, note.Id)));
+            Assert.Equal("{", File.ReadAllText(NotePath(source, note.Id)));
         }
 
         [Fact]

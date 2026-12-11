@@ -16,14 +16,12 @@ namespace StickyEdge
 
         internal static string? StartupExecutablePath => _runningRelease == null ? null : Environment.ProcessPath;
 
-        private bool PrepareStartup(string[] args, out bool firstRun)
+        private bool PrepareStartup(EventWaitHandle? handoff, out bool firstRun)
         {
             firstRun = false;
             string? source = StartupExecutablePath;
             var current = _runningRelease;
             bool published = current != null && source != null;
-            Version? replacedVersion = null;
-            using var handoff = published ? OpenUpgradeHandoff(args, current!, out replacedVersion) : null;
             using var startupGate = published && handoff == null ? new Mutex(false, @"Local\StickyEdge.ReleaseStartup") : null;
             if (startupGate != null && !TakeMutex(startupGate, 0)) return AlreadyRunning();
             try
@@ -44,12 +42,7 @@ namespace StickyEdge
                 }
 
                 if (!published) return true;
-                if (handoff != null)
-                {
-                    handoff.Set();
-                    CleanupAfterUpgrade(source!, current!, replacedVersion!);
-                }
-                else if (_state.LastReleaseExePath is { } target && ReleaseUpgrade.IsSafeTarget(target) &&
+                if (handoff == null && _state.LastReleaseExePath is { } target && ReleaseUpgrade.IsSafeTarget(target) &&
                     ReleaseUpgrade.ReadVersion(target) is { } older &&
                     ReleaseUpgrade.ShouldOffer(source!, current, target, older, _state.DeclinedReleaseUpgrades))
                 {
@@ -220,21 +213,31 @@ namespace StickyEdge
                 ReleaseUpgrade.Swap(source, target, _ =>
                 {
                     using var replacement = Process.Start(info) ?? throw new IOException("새 StickyEdge를 시작하지 못했습니다.");
-                    // The child takes the instance mutex and confirms it can load state before we commit the swap.
+                    // The child takes the instance mutex and finishes startup before acknowledging the swap.
                     _state = null;
                     _instanceMutex!.ReleaseMutex();
                     _ownsInstanceMutex = false;
-                    while (!ready.WaitOne(100))
-                    {
-                        if (replacement.WaitForExit(0) && !ready.WaitOne(0))
-                            throw new IOException("새 StickyEdge가 메모를 불러오기 전에 종료되었습니다.");
-                    }
+                    WaitForUpgradeReady(ready, () => replacement.WaitForExit(0), TimeSpan.FromSeconds(30));
                 });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
             {
                 MessageBox.Show($"StickyEdge를 교체하지 못했습니다. 기존 앱을 종료한 뒤 새 실행 파일을 아래 경로에 직접 복사할 수 있습니다.\n\n{target}\n\n{ex.Message}",
                     "StickyEdge", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static void WaitForUpgradeReady(EventWaitHandle ready, Func<bool> hasExited, TimeSpan timeout)
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (!ready.WaitOne(0))
+            {
+                if (hasExited() && !ready.WaitOne(0))
+                    throw new IOException("새 StickyEdge가 시작을 마치기 전에 종료되었습니다.");
+                // A running child owns the installed executable. Keep its backup for late cleanup.
+                var remaining = timeout - elapsed.Elapsed;
+                if (remaining <= TimeSpan.Zero || ready.WaitOne(remaining < TimeSpan.FromMilliseconds(100)
+                    ? remaining : TimeSpan.FromMilliseconds(100))) return;
             }
         }
     }

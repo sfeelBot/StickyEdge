@@ -106,27 +106,23 @@ namespace StickyEdge
             catch (DirectoryNotFoundException) { return Array.Empty<string>(); }
         }
 
-        public NoteData? Enable(string noteId, NoteData note)
+        public NoteData? Enable(string noteId, NoteData note) => Enable(noteId, note, null);
+
+        private NoteData? Enable(string noteId, NoteData note, Action? beforeSeedWrite)
         {
             noteId = NoteId(noteId);
             string directory = NoteDirectory(noteId);
             string path = Path.Combine(directory, "seed.json");
             var snapshot = new LiveNoteDocument(note).Project();
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new
+            var seed = new
             {
                 snapshot.Kind, snapshot.Title, snapshot.Text, snapshot.BoldSpans, snapshot.StyledSpans,
                 snapshot.BulletParagraphs, snapshot.Items, snapshot.Ink, snapshot.Attachments, snapshot.Color,
                 snapshot.SourceTitle, snapshot.SourceApplication, snapshot.SourceUrl
-            }, Json);
+            };
             Directory.CreateDirectory(directory);
-            FileStream file;
-            try { file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+            try { WriteLocal(path, seed, overwrite: false, beforeSeedWrite); }
             catch (IOException) when (File.Exists(path)) { return ReadSeed(path); }
-            using (file)
-            {
-                file.Write(bytes);
-                file.Flush(flushToDisk: true);
-            }
             snapshot.Id = noteId;
             return snapshot;
         }
@@ -400,13 +396,14 @@ namespace StickyEdge
             return id;
         }
 
-        private static void WriteLocal<T>(string path, T value, bool overwrite)
+        private static void WriteLocal<T>(string path, T value, bool overwrite, Action? beforeWrite = null)
         {
             string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 using (var file = File.Open(temporary, FileMode.CreateNew, FileAccess.Write))
                 {
+                    beforeWrite?.Invoke();
                     JsonSerializer.Serialize(file, value, Json);
                     file.Flush(flushToDisk: true);
                 }
