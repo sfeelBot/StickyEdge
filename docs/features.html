@@ -256,7 +256,6 @@
         <li>화면 배율 125%·150%에서는 직접 확인하지 못했습니다. 100%에서만 확인했습니다.</li>
         <li>작업 영역이 작고 창을 많이 띄우면(5개 안팎) 색 띠가 겹칠 수 있습니다.</li>
         <li>체크리스트에서 한글 입력 중 Enter 동작은 직접 테스트하지 못했습니다.</li>
-        <li>Windows 시작 시 자동 실행은 제공하지 않습니다.</li>
         <li>메모별 폴더 지정은 장치별입니다. 다른 PC의 폴더 지정은 자동으로 바뀌지 않으며, 여러 PC가 오프라인이거나 동시에 편집하면 이전 폴더에 더 최신 파일 또는 중복 파일이 남을 수 있습니다.</li>
         <li>다른 StickyEdge 메모가 이미 들어 있는 폴더를 지정하면, 그 메모들도 모아보기에 보관됨 상태로 들어옵니다.</li>
         <li>글자단위 공유에는 모든 참여자에게 StickyEdge 1.0.0이 필요합니다. 이전 버전에는 전환 전 공유본이 표시됩니다. 원격 변경이 반영되면 해당 편집기의 실행 취소 기록이 지워집니다.</li>
@@ -264,11 +263,9 @@
     </section>
 
     <section class="planned" aria-labelledby="planned">
-      <h2 id="planned">아직 제공하지 않는 기능</h2>
-      <p>다음 항목은 현재 코드에 포함되지 않았습니다.</p>
-      <ul>
-        <li><strong>자동 실행</strong> — Windows 로그인 시 자동으로 시작하지 않습니다.</li>
-      </ul>
+      <h2 id="planned">Windows 시작 시 실행 <span class="status">미출시</span></h2>
+      <p>배포용 앱에서 <strong>메모 모아보기 → 설정 → Windows 시작 시 실행</strong>을 켜면 Windows에 로그인할 때 StickyEdge가 실행됩니다. 기본값은 꺼짐이며, 설정은 Windows 사용자 계정에 저장됩니다.</p>
+      <p><code>shell:startup</code> 폴더에 StickyEdge 바로 가기를 직접 만들었다면 중복 실행을 피하도록 해당 바로 가기를 삭제하세요.</p>
     </section>
   </main>
 

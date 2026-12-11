@@ -14,10 +14,12 @@ namespace StickyEdge
         private static EventWaitHandle? _upgradeExitEvent;
         private static RegisteredWaitHandle? _upgradeExitWait;
 
+        internal static string? StartupExecutablePath => _runningRelease == null ? null : Environment.ProcessPath;
+
         private bool PrepareStartup(string[] args, out bool firstRun)
         {
             firstRun = false;
-            string? source = Environment.ProcessPath;
+            string? source = StartupExecutablePath;
             var current = _runningRelease;
             bool published = current != null && source != null;
             Version? replacedVersion = null;
@@ -62,6 +64,7 @@ namespace StickyEdge
                 bool pathChanged = _state.LastReleaseExePath != source;
                 _state.LastReleaseExePath = source;
                 if (pathChanged) SaveNow();
+                StartupRegistration.RefreshExisting(source!);
                 return true;
             }
             finally { startupGate?.ReleaseMutex(); }

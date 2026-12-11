@@ -158,6 +158,29 @@ namespace StickyEdge
             var updates = new MenuItem { Header = "업데이트 알림", IsCheckable = true, IsChecked = App.CheckUpdates };
             updates.Click += (_, _) => App.SetCheckUpdates(updates.IsChecked);
             menu.Items.Add(updates);
+            if (App.StartupExecutablePath is { } executablePath)
+            {
+                const string unreadable = "자동 실행 설정을 읽을 수 없습니다.";
+                bool? enabled = StartupRegistration.ReadEnabled();
+                var startup = new MenuItem
+                {
+                    Header = "Windows 시작 시 실행", IsCheckable = true,
+                    IsChecked = enabled == true, IsEnabled = enabled.HasValue,
+                    ToolTip = enabled == null ? unreadable : null
+                };
+                ToolTipService.SetShowOnDisabled(startup, true);
+                startup.Click += (_, _) =>
+                {
+                    bool requested = startup.IsChecked;
+                    bool saved = StartupRegistration.TrySetEnabled(executablePath, requested);
+                    bool? actual = StartupRegistration.ReadEnabled();
+                    startup.IsChecked = actual ?? (enabled == true);
+                    if (!saved || actual != requested)
+                        MessageBox.Show(this, "자동 실행 설정을 변경하지 못했습니다.", "StickyEdge",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                };
+                menu.Items.Add(startup);
+            }
             var revealOnClick = new MenuItem { Header = "클릭해야 열기", IsCheckable = true, IsChecked = App.RevealOnClick };
             revealOnClick.Click += (_, _) => App.SetRevealOnClick(revealOnClick.IsChecked);
             menu.Items.Add(revealOnClick);
